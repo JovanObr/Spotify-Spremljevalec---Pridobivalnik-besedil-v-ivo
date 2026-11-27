@@ -1,6 +1,8 @@
-// npm run dev: starts the Python API (python -m api) and the Vite dev server
-// together in one window, with each line labelled. Ctrl+C stops both, and if
-// one of them stops, the other is stopped too.
+// npm run dev: starts the Python API (python -m api), the listening history
+// service (python -m history) and the Vite dev server together in one window,
+// with each line labelled. Ctrl+C stops all of them. If the API or Vite stops,
+// everything stops; the history service may stop on its own (the app keeps
+// working without it, which is worth trying out).
 //
 // The Python from the project's .venv is used when it exists; set PYTHON to
 // use another one. To start only the frontend: npm run dev:web
@@ -24,12 +26,12 @@ function findPython() {
   return isWindows ? "python" : "python3";
 }
 
-const colors = { api: "\x1b[36m", web: "\x1b[35m" };
+const colors = { api: "\x1b[36m", web: "\x1b[35m", history: "\x1b[33m" };
 const reset = "\x1b[0m";
 const children = [];
 let stopping = false;
 
-function run(name, command, args, cwd) {
+function run(name, command, args, cwd, essential = true) {
   const child = spawn(command, args, {
     cwd,
     env: { ...process.env, PYTHONUNBUFFERED: "1", FORCE_COLOR: "1" },
@@ -41,12 +43,16 @@ function run(name, command, args, cwd) {
   }
   child.on("error", (error) => {
     console.log(`${label}could not start "${command}": ${error.message}`);
-    if (name === "api") console.log(`${label}set PYTHON to your Python, or create the .venv (see README).`);
-    stopAll(1);
+    if (name !== "web") console.log(`${label}set PYTHON to your Python, or create the .venv (see README).`);
+    if (essential) stopAll(1);
   });
   child.on("exit", (code) => {
+    if (!stopping && !essential) {
+      console.log(`${label}stopped${code ? ` (exit code ${code})` : ""}. The app keeps working; start it again with: python -m history`);
+      return;
+    }
     if (!stopping) {
-      console.log(`${label}stopped${code ? ` (exit code ${code})` : ""}; stopping the other one too.`);
+      console.log(`${label}stopped${code ? ` (exit code ${code})` : ""}; stopping the others too.`);
       stopAll(code ?? 0);
     }
   });
@@ -66,8 +72,15 @@ process.on("SIGINT", () => stopAll(0));
 process.on("SIGTERM", () => stopAll(0));
 
 const python = findPython();
-console.log(`Starting the API (${python} -m api) and the frontend (Vite).`);
-console.log("Open http://127.0.0.1:5173 once both are ready. Ctrl+C stops both.\n");
+console.log(`Starting the API (${python} -m api), the history service (-m history) and the frontend (Vite).`);
+console.log("Open http://127.0.0.1:5173 once they're ready. Ctrl+C stops all of them.\n");
 
+// --no-history: run it yourself in another window (python -m history),
+// to stop and start it while the app runs
+if (process.argv.includes("--no-history")) {
+  console.log("Not starting the history service (--no-history). Start it with: python -m history\n");
+} else {
+  run("history", python, ["-m", "history"], projectDir, false);
+}
 run("api", python, ["-m", "api"], projectDir);
 run("web", process.execPath, [join(frontendDir, "node_modules", "vite", "bin", "vite.js")], frontendDir);

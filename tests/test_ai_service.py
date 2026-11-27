@@ -167,7 +167,7 @@ class TestAIService(unittest.TestCase):
     def _use_gemma(self):
         p = patch.object(
             ai_service, "get_gemini_recommendations_model",
-            return_value="gemma-4-31b-it",
+            return_value="gemma-4-26b-a4b-it",
         )
         p.start()
         self.addCleanup(p.stop)
@@ -183,7 +183,7 @@ class TestAIService(unittest.TestCase):
         self.assertEqual(songs[0].title, "X")
         self.client.interactions.create.assert_not_called()
         kwargs = self.client.models.generate_content.call_args.kwargs
-        self.assertEqual(kwargs["model"], "gemma-4-31b-it")
+        self.assertEqual(kwargs["model"], "gemma-4-26b-a4b-it")
         self.assertEqual(kwargs["config"]["response_mime_type"], "application/json")
         self.assertNotIn("thinking_config", kwargs["config"])
 

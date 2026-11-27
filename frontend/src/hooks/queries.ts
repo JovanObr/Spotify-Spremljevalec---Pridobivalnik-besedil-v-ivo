@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { ApiError, api } from "../api/client";
-import type { Track } from "../api/types";
+import type { HistoryPeriod, Track } from "../api/types";
 import { FACTS_LANGUAGE } from "../lib/strings";
 
 const POLL_PLAYING_MS = 3000;
@@ -249,6 +249,38 @@ export function useSources() {
     queryKey: ["sources"],
     queryFn: api.sources,
     refetchInterval: 5000,
+    retry: false,
+  });
+}
+
+// Your listening
+
+/** Whether the history service answers; checked often so the page reacts quickly. */
+export function useHistoryStatus() {
+  return useQuery({
+    queryKey: ["history", "status"],
+    queryFn: api.historyStatus,
+    refetchInterval: 3000,
+    retry: false,
+  });
+}
+
+export function useHistorySummary(period: HistoryPeriod) {
+  return useQuery({
+    queryKey: ["history", "summary", period],
+    queryFn: () => api.historySummary(period),
+    refetchInterval: 10_000,
+    placeholderData: (previous) => previous,
+    retry: false,
+  });
+}
+
+export function useHistoryPlays(search: string, limit: number) {
+  return useQuery({
+    queryKey: ["history", "plays", search.trim().toLowerCase(), limit],
+    queryFn: () => api.historyPlays(search.trim(), limit),
+    refetchInterval: 10_000,
+    placeholderData: (previous) => previous,
     retry: false,
   });
 }

@@ -237,6 +237,23 @@ class TestStatsService(unittest.TestCase):
             with self.assertRaises(stats_service.StatsNotConfigured):
                 stats_service.get_stats()
 
+    def test_only_music_types_are_shown(self):
+        data = {
+            "dimensions": [
+                {"name": "PERFORMANCE BY TYPE", "values": [
+                    "Performance by type - TOTAL", "Symphonic and chamber music", "Ballet",
+                    "Opera and musical", "Literary evenings and evenings of poetry",
+                ]},
+                {"name": "YEAR", "values": ["2023", "2024"]},
+            ],
+            "observations": [[t, y, t * 10 + y] for t in range(5) for y in range(2)],
+        }
+
+        filtered = stats_service.music_only(data)
+
+        self.assertEqual(filtered["dimensions"][0]["values"], ["Symphonic and chamber music", "Opera and musical"])
+        self.assertEqual(filtered["observations"], [[0, 0, 10], [0, 1, 11], [1, 0, 30], [1, 1, 31]])
+
     def test_query_asks_for_everything_as_px(self):
         query = stats_service._post_query({"variables": [{"code": "LETO", "values": ["2024"]}]})
         self.assertEqual(query["response"], {"format": "px"})
@@ -294,7 +311,7 @@ class TestRoutes(unittest.TestCase):
 
         technologies = {s["technology"] for s in data["sources"]}
         self.assertTrue({"REST", "SOAP", "Web scraping", "PC-Axis"} <= technologies)
-        self.assertEqual([d["technology"] for d in data["delivery"]], ["REST", "gRPC"])
+        self.assertEqual([d["technology"] for d in data["delivery"]], ["REST", "Named pipe", "gRPC"])
         wikipedia = next(s for s in data["sources"] if s["id"] == "wikipedia")
         self.assertEqual(wikipedia["state"], "ok")
         self.assertIsNotNone(wikipedia["last_success"])

@@ -16,7 +16,7 @@ from requests.exceptions import RequestException
 from spotipy.exceptions import SpotifyException
 
 from models.track import Playback
-from services import ai_service, lyrics_service, search_service, spotify_service
+from services import ai_service, lyrics_service, play_recorder, search_service, spotify_service
 from utils.spotify_errors import get_retry_delay
 
 from grpc_api import companion_pb2 as pb
@@ -54,6 +54,7 @@ class SpotifyConnection:
         with self._lock:
             self._cached = playback
             self._cached_at = time.monotonic()
+        play_recorder.observe(playback)  # listening history (named pipe)
         return playback
 
     def forget_playback(self) -> None:

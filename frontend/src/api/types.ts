@@ -253,3 +253,57 @@ export interface SourcesResponse {
   sources: SourceStatus[];
   delivery: { id: string; name: string; technology: string; description: string }[];
 }
+
+// Your listening (history service over a named pipe)
+
+export type HistoryPeriod = "today" | "week" | "month" | "all";
+
+export interface HistoryStatus {
+  available: boolean;
+  address: string;
+  /** Plays recorded while the service was down, waiting to be sent. */
+  pending: number;
+  last_error: string | null;
+  last_contact: number | null;
+  stored_plays?: number | null;
+}
+
+export interface HistorySummary {
+  period: HistoryPeriod;
+  since: number | null;
+  plays: number;
+  listened_ms: number;
+  distinct_tracks: number;
+  distinct_artists: number;
+  skips: number;
+  skip_rate: number;
+  top_artists: { name: string; plays: number; listened_ms: number }[];
+  top_tracks: { uri: string | null; title: string; artist: string; plays: number; listened_ms: number }[];
+  by_hour_ms: number[];
+  by_day: { date: string; plays: number; listened_ms: number }[];
+}
+
+export interface StoredPlay {
+  id: number;
+  uri: string | null;
+  title: string;
+  artists: string[];
+  album: string | null;
+  duration_ms: number | null;
+  started_at: number;
+  listened_ms: number;
+  completed: boolean;
+  device: string | null;
+  context_type: string | null;
+}
+
+export interface HistorySummaryResponse {
+  status: HistoryStatus;
+  summary: HistorySummary | null;
+  stale: boolean;
+}
+
+export interface HistoryPlaysResponse {
+  status: HistoryStatus;
+  history: { total: number; items: StoredPlay[] } | null;
+}

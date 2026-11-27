@@ -1,5 +1,9 @@
 import type {
   DetailsResponse,
+  HistoryPeriod,
+  HistoryPlaysResponse,
+  HistoryStatus,
+  HistorySummaryResponse,
   FactsResponse,
   SourcesResponse,
   StatsResponse,
@@ -106,6 +110,17 @@ export const api = {
     ),
 
   stats: () => request<StatsResponse>("/api/stats"),
+
+  // Your listening (the history service, over a named pipe on the server)
+  historyStatus: () => request<HistoryStatus>("/api/history/status"),
+  historySummary: (period: HistoryPeriod) =>
+    request<HistorySummaryResponse>(`/api/history/summary?period=${period}&top_n=5`),
+  historyPlays: (search: string, limit: number) =>
+    request<HistoryPlaysResponse>(
+      `/api/history/plays?${new URLSearchParams({ search, limit: String(limit) })}`,
+    ),
+  deletePlay: (id: number) => request<{ deleted: boolean }>(`/api/history/plays/${id}`, { method: "DELETE" }),
+  clearHistory: () => request<{ deleted: number }>("/api/history/plays", { method: "DELETE" }),
 
   sources: () => request<SourcesResponse>("/api/sources"),
 

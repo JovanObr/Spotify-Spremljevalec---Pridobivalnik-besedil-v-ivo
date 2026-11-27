@@ -5,6 +5,7 @@ import os
 import uvicorn
 
 from core.config import BASE_DIR
+from services import play_recorder
 from utils import persistent_cache
 
 
@@ -15,6 +16,8 @@ def main():
 
     # Keep lyrics and AI answers across restarts (.data/cache.sqlite3)
     persistent_cache.enable_default(BASE_DIR)
+    # Send finished listens to the history service (named pipe)
+    play_recorder.enable()
 
     print(f"Spotify Sound Companion running at http://127.0.0.1:{port}")
 

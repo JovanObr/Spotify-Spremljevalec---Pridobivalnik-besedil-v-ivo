@@ -41,6 +41,7 @@ There are two ways to use it:
 - **Song details (Wikipedia, web scraping):** release date, genre, label, songwriters and producers of the current song, plus a short "About the artist" with their origin, genres and years active, read from the Wikipedia articles' infoboxes.
 - **Artist's country (SOAP):** the artist's origin from Wikipedia is matched to a country through the CountryInfoService SOAP web service, which supplies its flag, capital, language and currency.
 - **Insights → Music in Slovenia (PC-Axis):** SiStat table 1080711S, performances and attendance in Slovenian stage institutions by type of performance (symphonic and chamber, choral and vocal, jazz and improvised, ethno ...), 2016 to 2024, downloaded as a `.px` file and shown as a chart and a sortable table. Filter by type, measure and year range, toggle series, download as CSV.
+- **Insights → Your listening (named pipe):** your own listening history and statistics: listening time, plays, skip rate, top artists and songs, when you listen (by hour and by day), and a searchable history where single plays can be removed. Kept by a separate process, the listening history service, which the app reaches over a named pipe.
 - **Insights → Data sources:** every outside source with the technology used to reach it, how often its data is refreshed, when it last answered and whether it's working, with a "Fetch again" button.
 - Prefetching: when a song starts, the lyrics, facts and recommendations for the next song in your Spotify queue are prepared in the background, so they appear instantly when it plays.
 - The page takes its colours from the current album cover.
@@ -63,7 +64,7 @@ The app combines eight outside sources, reached with four different technologies
 | CountryInfoService | **SOAP** (XML envelopes) | The artist's country: flag, capital, language, currency | Kept 30 days |
 | SiStat (Statistical Office of Slovenia) | **PC-Axis** (`.px` from the PX-Web API) | Music in Slovenia: performances and attendance by type of performance, 2016 to 2024 (table 1080711S) | Every 24 hours; the last copy is shown if SiStat is down |
 
-Delivery: the web app talks to the Python server over **REST** (FastAPI), and the terminal app over **gRPC** (`python -m grpc_api`, including a server-streaming RPC).
+Delivery: the web app talks to the Python server over **REST** (FastAPI), the terminal app over **gRPC** (`python -m grpc_api`, including a server-streaming RPC), and the server talks to the listening history service over a **named pipe** (`\\.\pipe\SoundCompanion.History`).
 
 How the course requirements are met:
 
@@ -118,7 +119,7 @@ SPOTIPY_CLIENT_SECRET="your_client_secret"
 SPOTIPY_REDIRECT_URI="http://127.0.0.1:8888/callback"
 
 GEMINI_API_KEY="your_gemini_key"
-GEMINI_RECOMMENDATIONS_MODEL="gemma-4-31b-it"
+GEMINI_RECOMMENDATIONS_MODEL="gemma-4-26b-a4b-it"
 GEMINI_FACTS_MODEL="gemini-3.5-flash-lite"
 
 MUSICATLAS_API_KEY="your_musicatlas_key"
@@ -137,14 +138,14 @@ npm install
 
 ### Web app (development)
 
-One command starts the Python API and the frontend together:
+One command starts the Python API, the listening history service and the frontend together:
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-On Windows you can also double-click **`start.bat`** in the project folder. The API's lines are labelled `[api]` and the frontend's `[web]`; `Ctrl+C` stops both, and if one stops, so does the other. It uses the Python in `.venv` when there is one (set `PYTHON` to use another). To run them separately as before: `python -m api` and `npm run dev:web`.
+On Windows you can also double-click **`start.bat`** in the project folder. Lines are labelled `[api]`, `[history]` and `[web]`; `Ctrl+C` stops all three. If the API or the frontend stops, everything stops; the history service may stop on its own and the app keeps working. `npm run dev -- --no-history` leaves the history service out, so you can run it in its own window (`python -m history`) and stop and start it while the app runs. It uses the Python in `.venv` when there is one (set `PYTHON` to use another). To run them separately as before: `python -m api` and `npm run dev:web`.
 
 Open **http://127.0.0.1:5173** and click **Connect Spotify**. If you logged in with an older version, you'll be asked to connect once more: adding songs to playlists needed two new permissions (see `SPOTIFY_SCOPES` in `services/spotify_service.py`). Use `127.0.0.1`, not `localhost`, so it matches the Spotify redirect URI.
 
@@ -176,6 +177,20 @@ python main.py                # add --show-delay to see each lyric line's delive
 The server uses the same Spotify login as the web app (`.cache`). Without one, it opens the browser to log in; if the web app is running at the same time, log in there instead, since both use port 8888 for the login callback. The web app and the gRPC server can run at the same time.
 
 In the menu, **1** opens the live view (a `WatchPlayback` stream). Press `Ctrl+C` to return to the menu.
+
+## Listening history service (named pipe)
+
+A separate process, started with `python -m history` (and by `npm run dev`), keeps your listening history in its own database, `.data/history.sqlite3`. Nothing else opens that file: the app reaches the data only through the named pipe `\\.\pipe\SoundCompanion.History`.
+
+```text
+Web app ──REST──► Python server ══ named pipe ══► history service ──► .data/history.sqlite3
+                  (sees every song change)        (python -m history)
+```
+
+- **Where plays come from:** whichever server polls Spotify (the web server while the app is open, or the gRPC server) watches the song changes. When a listen ends (another song starts, the same song starts over, or playback stops for 30 seconds) it becomes a play record: the song (title, artists, album, length, uri), when it started, how long you actually listened (pauses and forward jumps don't count), finished or skipped (finished means at least 80 % heard, or reached the last 15 seconds), the device, and what it played from (album, playlist ...). Listens under 5 seconds are ignored. If both servers report the same listen, the service merges them.
+- **Protocol** (`history/protocol.py`): one JSON object per pipe message, at most 1 MiB. Requests carry an id, a type and data; each answer carries the same id and either `ok` with data or an error code. Types: `ping`, `record_plays`, `get_summary` (period: today, week, month, all), `get_history` (paging and search), `delete_play`, `clear_history`. The service validates everything it receives and answers bad requests with an error instead of failing.
+- **Transport:** Python's `multiprocessing.connection`, which on Windows creates real Win32 named pipes (`CreateNamedPipe`, message mode, a new pipe instance per client, so the web server and the gRPC server can be connected at once). On macOS/Linux the same code uses a Unix domain socket, which is how the tests run on GitHub.
+- **When the service isn't running:** a request fails immediately when the pipe doesn't exist and gives up after 2 seconds without an answer, so no page ever hangs. Your listening then says the service is off, how many plays are waiting, and shows the last statistics received. Plays go into an outbox, saved on disk so they also survive an app restart, and a background thread sends them in order once the service is back, retrying with growing pauses (1, 2, 4 ... up to 10 seconds). The page notices the service coming back within a few seconds and refreshes by itself.
 
 ## gRPC service
 
@@ -226,6 +241,10 @@ After editing the `.proto` file, regenerate the Python code with `python -m grpc
 | GET | `/api/playlists/{id}/items?offset=` | 50 songs at a time |
 | GET | `/api/details?artist=&title=` | Song and artist details (Wikipedia) and the artist's country (SOAP) |
 | GET | `/api/stats` | The SiStat table: dimensions, cells, units, last update |
+| GET | `/api/history/status` | Whether the history service answers, plays waiting to be sent |
+| GET | `/api/history/summary?period=&top_n=` | Your listening statistics (today, week, month, all) |
+| GET | `/api/history/plays?limit=&offset=&search=` | Your listening history, newest first |
+| DELETE | `/api/history/plays/{id}`, `/api/history/plays` | Remove one play, or clear the history |
 | GET | `/api/sources` | Every outside source with its technology, refresh schedule and status |
 | POST | `/api/sources/{id}/refresh` | Clear a source's saved data so it's fetched again (not for AI/MusicAtlas) |
 | POST | `/api/playlists/{id}/items` | Add songs `{"uris": [...]}` to a playlist you own or collaborate on |
@@ -253,6 +272,10 @@ npm run typecheck
 
 ```text
 ├── main.py                  Terminal app (gRPC client)
+├── history/                 Listening history service (python -m history), reached over a named pipe
+│   ├── protocol.py          Messages, validation, pipe address
+│   ├── store.py             Its own SQLite database and the statistics
+│   └── server.py            Accepts pipe clients, one thread each
 ├── start.bat                Windows: starts the API and frontend together
 ├── .github/workflows/ci.yml Tests and build on every push
 ├── requirements.txt
@@ -293,6 +316,8 @@ npm run typecheck
 │   ├── country_service.py   SOAP client for CountryInfoService
 │   ├── stats_service.py     SiStat table as a PC-Axis file (Music in Slovenia)
 │   ├── source_registry.py   Every outside source, its technology and its last request
+│   ├── history_client.py    Named-pipe client: requests with timeouts, outbox for plays
+│   ├── play_recorder.py     Turns now-playing snapshots into finished listens
 │   └── prefetch_service.py  Prepares lyrics, facts and recommendations for the current and next song
 │
 ├── utils/

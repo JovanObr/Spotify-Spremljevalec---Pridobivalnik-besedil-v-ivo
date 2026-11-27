@@ -86,14 +86,14 @@ The original Gemma flow:
 "If you like this song, you'll probably like these 3."
 
 **Flow** (`services/recommendation_service.py`)
-1. The recommendations model (`GEMINI_RECOMMENDATIONS_MODEL`, Gemma 4 31B by default) gets the current song and returns **5 candidates** as structured JSON: `{title, artist, reason}`, where `reason` is one short sentence.
+1. The recommendations model (`GEMINI_RECOMMENDATIONS_MODEL`, Gemma 4 26B A4B by default) gets the current song and returns **5 candidates** as structured JSON: `{title, artist, reason}`, where `reason` is one short sentence.
 2. Each candidate is looked up with Spotify search, all five in parallel: first `track:"…" artist:"…"`, then a plain-text search. A result counts only if its title and artist loosely match (accents, "The", "- Remastered" are ignored).
    - Candidates that aren't on Spotify are dropped. This is the guard against made-up songs.
    - The current song and duplicates are dropped too.
 3. The first **3** found are returned with Spotify's track data and the AI's reason.
 
 **Design decisions**
-- **Separate from facts (changed from the original plan):** merging facts and recommendations into one call would have halved AI requests, but it would also have made the facts slow again. Facts use the fast Flash-Lite model and appear first; recommendations use Gemma 4 31B, chosen for its much larger free daily quota (it replaced Gemini 3.8 Flash). Gemma is called through `generate_content`; if it refuses JSON mode, the format is described in the prompt and the answer is parsed leniently.
+- **Separate from facts (changed from the original plan):** merging facts and recommendations into one call would have halved AI requests, but it would also have made the facts slow again. Facts use the fast Flash-Lite model and appear first; recommendations use Gemma 4 26B A4B, chosen for its much larger free daily quota (it replaced Gemini 3.8 Flash, then Gemma 4 31B, which was often overloaded). Gemma is called through `generate_content`; if it refuses JSON mode, the format is described in the prompt and the answer is parsed leniently.
 - Both are prefetched for the next song in the queue, so they're usually ready when it starts.
 - Results are cached per song, and simultaneous requests for the same song share one AI call.
 - Taste context from recently played songs was left out for now: it would make results less cacheable and prefetchable. It can be added to the prompt later.
@@ -167,6 +167,15 @@ The terminal app used to call Spotify itself and only printed the song every 5 s
 - **SOAP:** `services/country_service.py` builds SOAP 1.1 envelopes by hand and parses the XML answers of CountryInfoService (`ListOfCountryNamesByName`, `FullCountryInfo`) to show the artist's country.
 - **PC-Axis:** `services/stats_service.py` downloads a SiStat table as `.px` through the PX-Web API; `utils/pcaxis.py` parses it (like Naloga3, without pandas). Shown as Insights → Music in Slovenia, with filters, toggles, a sortable table and CSV export.
 - **Data sources page:** `services/source_registry.py` records every request per source; Insights → Data sources shows technology, refresh schedule, last success and errors, with "Fetch again".
+
+---
+
+## Listening history over a named pipe ✅ Done (course requirement)
+
+- `history/`: a separate process with its own SQLite database, serving a JSON request/response protocol on `\\.\pipe\SoundCompanion.History` (`multiprocessing.connection`, Win32 named pipes in message mode; Unix sockets elsewhere).
+- `services/play_recorder.py` turns the now-playing polls into finished listens (time actually heard, finished or skipped, device, context); `services/history_client.py` sends them through an outbox that survives outages and restarts, and asks for statistics with short timeouts.
+- Insights → Your listening: period picker, tiles, top artists and songs, listening by hour and by day, searchable history with delete and clear, and a banner explaining when the service is off.
+- `npm run dev` starts the service as a third, optional process (`--no-history` to run it yourself).
 
 ---
 

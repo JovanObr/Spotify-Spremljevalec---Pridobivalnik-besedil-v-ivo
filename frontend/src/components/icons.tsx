@@ -165,3 +165,13 @@ export function InsightsIcon(props: IconProps) {
     </Stroke>
   );
 }
+
+/** A bin: remove from history. */
+export function TrashIcon(props: IconProps) {
+  return (
+    <Stroke {...props}>
+      <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5" />
+      <path d="M10 11v5M14 11v5" />
+    </Stroke>
+  );
+}

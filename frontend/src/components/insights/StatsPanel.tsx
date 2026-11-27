@@ -35,12 +35,16 @@ export function StatsPanel() {
   return <StatsExplorer data={data} />;
 }
 
-/** A sensible starting value: a "total" if the dimension has one. */
-function defaultIndex(values: string[]) {
-  const total = values.findIndex((value) =>
+/** The position of a "total" value, or -1. */
+function totalIndex(values: string[]) {
+  return values.findIndex((value) =>
     /(^|- ?)(total|skupaj)$|^(total|skupaj|all\b|slovenia$|slovenija$)/i.test(value.trim()),
   );
-  return total >= 0 ? total : 0;
+}
+
+/** A sensible starting value: a "total" if the dimension has one. */
+function defaultIndex(values: string[]) {
+  return Math.max(0, totalIndex(values));
 }
 
 function StatsExplorer({ data }: { data: StatsResponse }) {
@@ -80,7 +84,7 @@ function StatsExplorer({ data }: { data: StatsResponse }) {
     const values = dims[compare].values;
     const start = values
       .map((_, i) => i)
-      .filter((i) => i !== defaultIndex(values) || values.length === 1)
+      .filter((i) => i !== totalIndex(values))
       .slice(0, 4);
     setShown(start.length ? start : [0]);
   }, [compare, dims]);
@@ -317,13 +321,6 @@ function StatsExplorer({ data }: { data: StatsResponse }) {
         )}
       </div>
 
-      {data.notes.length > 0 && (
-        <ul className="mt-6 space-y-1 text-sm text-ink-faint">
-          {data.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
       <p className="mt-6 text-xs text-ink-faint">
         {strings.stats.source}.{" "}
         <a href={data.table_url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-4 hover:text-ink">

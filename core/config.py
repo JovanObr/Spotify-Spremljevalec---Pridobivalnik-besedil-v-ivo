@@ -18,7 +18,7 @@ DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 # Facts are shown while a song plays, so they use Google's low-latency model
 DEFAULT_GEMINI_FACTS_MODEL = "gemini-3.5-flash-lite"
 # Recommendations: Gemma 4 has a much larger free daily quota than Gemini Flash
-DEFAULT_GEMINI_RECOMMENDATIONS_MODEL = "gemma-4-31b-it"
+DEFAULT_GEMINI_RECOMMENDATIONS_MODEL = "gemma-4-26b-a4b-it"
 DEFAULT_LYRICS_PROVIDERS = ("lrclib", "lyricsovh")
 
 

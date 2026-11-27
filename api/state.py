@@ -11,6 +11,7 @@ import time
 
 from fastapi import HTTPException
 
+from services import play_recorder
 from services.prefetch_service import prefetcher
 from services.spotify_service import (
     create_auth_manager,
@@ -72,6 +73,9 @@ class SpotifyState:
 
         # New song: start preparing its lyrics/facts and the next song's
         prefetcher.on_playback(self.client, playback)
+
+        # Listening history: finished listens go to the history service
+        play_recorder.observe(playback)
 
         return playback
 

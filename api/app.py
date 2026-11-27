@@ -13,7 +13,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.routes import ai, auth, details, library, lyrics, player, search, sources, stats
+from contextlib import asynccontextmanager
+
+from api.routes import ai, auth, details, history, library, lyrics, player, search, sources, stats
+from services import play_recorder
 from core.config import BASE_DIR
 
 
@@ -25,7 +28,17 @@ DEV_ORIGINS = [
     "http://localhost:5173",
 ]
 
-app = FastAPI(title="Spotify Sound Companion API", version="0.3.0")
+@asynccontextmanager
+async def lifespan(_app):
+    yield
+    # Shutting down: the song playing now still counts as a listen. It goes
+    # to the outbox, which is saved and sent on the next start if needed.
+    recorder = play_recorder.get_recorder()
+    if recorder is not None:
+        recorder.finish()
+
+
+app = FastAPI(title="Spotify Sound Companion API", version="0.4.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -34,7 +47,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (auth, player, library, search, lyrics, ai, details, sources, stats):
+for module in (auth, player, library, search, lyrics, ai, details, sources, stats, history):
     app.include_router(module.router)
 app.include_router(library.liked_router)
 

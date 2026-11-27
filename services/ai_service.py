@@ -3,7 +3,7 @@ AI features powered by Google Gemini (AI Studio):
 
 - facts about the current song (fast model, GEMINI_FACTS_MODEL)
 - songs you might like if you like the current one
-  (GEMINI_RECOMMENDATIONS_MODEL, Gemma 4 31B by default)
+  (GEMINI_RECOMMENDATIONS_MODEL, Gemma 4 26B A4B by default)
 
 Gemini models are called through the google-genai SDK's Interactions API
 with a JSON schema. Gemma models are called through generate_content, the

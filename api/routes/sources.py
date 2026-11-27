@@ -28,6 +28,14 @@ DELIVERY = [
         "description": "The browser gets everything from the Python server's REST API (FastAPI, JSON).",
     },
     {
+        "id": "pipe",
+        "name": "Listening history service",
+        "technology": "Named pipe",
+        "description": "A separate process (python -m history) that stores your plays and computes "
+                       "Your listening. The server talks to it over the named pipe "
+                       "\\\\.\\pipe\\SoundCompanion.History.",
+    },
+    {
         "id": "grpc",
         "name": "Terminal app",
         "technology": "gRPC",

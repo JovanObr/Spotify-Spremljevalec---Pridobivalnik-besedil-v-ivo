@@ -18,6 +18,7 @@ marked as stale.
 """
 
 import os
+import re
 import threading
 import time
 
@@ -44,6 +45,35 @@ _session = requests.Session()
 _session.headers["User-Agent"] = "SpotifySoundCompanion/1.0 (university student project)"
 _lock = threading.Lock()
 _memory: dict | None = None
+
+
+# The table also covers theatre, dance, film, exhibitions, literary evenings
+# ... Only the music types are shown (and not the overall total, which would
+# include everything else).
+MUSIC_DIMENSION = "PERFORMANCE BY TYPE"
+MUSIC_PATTERN = re.compile(r"music|jazz|opera|choral|vocal", re.I)
+
+
+def music_only(data: dict) -> dict:
+    """Drop non-music values from the performance-type dimension, if present."""
+    names = [dimension["name"] for dimension in data["dimensions"]]
+    if MUSIC_DIMENSION not in names:
+        return data
+    d = names.index(MUSIC_DIMENSION)
+    values = data["dimensions"][d]["values"]
+    keep = [i for i, value in enumerate(values) if MUSIC_PATTERN.search(value)]
+    if not keep:
+        return data
+    new_index = {old: new for new, old in enumerate(keep)}
+
+    dimensions = [dict(dimension) for dimension in data["dimensions"]]
+    dimensions[d]["values"] = [values[i] for i in keep]
+    observations = [
+        [*row[:d], new_index[row[d]], *row[d + 1:]]
+        for row in data["observations"]
+        if row[d] in new_index
+    ]
+    return {**data, "dimensions": dimensions, "observations": observations}
 
 
 class StatsError(Exception):
@@ -152,13 +182,13 @@ def get_stats(force: bool = False) -> dict:
 
         if saved and not force and time.time() - saved["fetched_at"] < REFRESH_SECONDS:
             _memory = saved
-            return {**saved, "stale": False}
+            return {**music_only(saved), "stale": False}
 
         try:
             table = pcaxis.parse(download(path), language="en")
         except (StatsError, pcaxis.PxError) as error:
             if saved:
-                return {**saved, "stale": True, "error": str(error)}
+                return {**music_only(saved), "stale": True, "error": str(error)}
             if isinstance(error, pcaxis.PxError):
                 raise StatsError(f"SiStat's file couldn't be read: {error}") from error
             raise
@@ -166,7 +196,7 @@ def get_stats(force: bool = False) -> dict:
         fresh = {**to_json(table, path), "fetched_at": time.time()}
         _memory = fresh
         persistent_cache.store().set("sistat", path, fresh, KEEP_SECONDS)
-        return {**fresh, "stale": False}
+        return {**music_only(fresh), "stale": False}
 
 
 def clear_cache() -> None:

@@ -12,6 +12,7 @@ from spotipy.exceptions import SpotifyException
 
 from core.config import BASE_DIR
 from services.spotify_service import create_auth_manager, create_spotify_client
+from services import play_recorder
 from utils import persistent_cache
 
 from grpc_api.server import DEFAULT_PORT, SpotifyConnection, create_server
@@ -38,6 +39,8 @@ def main() -> None:
 
     # Shares .data/cache.sqlite3 with the web server
     persistent_cache.enable_default(BASE_DIR)
+    # Send finished listens to the history service (named pipe)
+    play_recorder.enable()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
 
