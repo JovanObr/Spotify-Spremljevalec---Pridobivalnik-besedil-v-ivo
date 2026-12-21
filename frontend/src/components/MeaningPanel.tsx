@@ -10,7 +10,7 @@ interface Props {
   aiEnabled: boolean;
 }
 
-/** "What's this song about": written on request, so it doesn't spend AI quota on every song. */
+/** "Explain the lyrics": written on request, so it doesn't spend AI quota on every song. */
 export function MeaningPanel({ track, aiEnabled }: Props) {
   const [asked, setAsked] = useState(false);
   const { data, isFetching, isError, error, refetch } = useMeaning(track, aiEnabled && asked);
@@ -54,7 +54,7 @@ export function MeaningPanel({ track, aiEnabled }: Props) {
         <>
           <p className="mt-3 text-[0.95rem] leading-relaxed text-ink-soft">{data.summary}</p>
           {data.themes.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Themes">
+            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={strings.a11y.themes}>
               {data.themes.map((theme) => (
                 <li key={theme} className="rounded-full bg-line px-2.5 py-1 text-xs text-ink-soft">
                   {theme}

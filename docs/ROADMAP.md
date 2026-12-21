@@ -140,7 +140,7 @@ This is the step that makes it a real replacement. Today the app is a **remote c
 ## Phase 6: More AI ✅ Done
 
 - **Translate lyrics:** a Translate button above the lyrics shows a line-by-line translation under each line (synced or plain). The language picker and on/off state are remembered in the browser. Only distinct lines are sent, numbered, to the fast facts model (`GEMINI_FACTS_MODEL`), and the answer is mapped back by number, so choruses cost nothing extra and lines can't shift. Cached per song and language. Lines the model repeats unchanged (e.g. "oh, oh") aren't shown twice.
-- **What's this song about:** a button in the side panel, so it only uses quota when asked. The lyrics (up to 6,000 characters) are sent as context with an instruction to paraphrase, never quote; the recommendations model (Gemma) writes 3 to 5 sentences and up to four themes. If no lyrics are found, it says the explanation is from general knowledge.
+- **Explain the lyrics** (first called "What's this song about"): a button in the side panel, so it only uses quota when asked. The lyrics (up to 6,000 characters) are sent as context with an instruction to paraphrase, never quote; the recommendations model (Gemma) writes 3 to 5 sentences and up to four themes. If no lyrics are found, it says the explanation is from general knowledge.
 - Endpoints: `GET /api/lyrics/translation` and `GET /api/meaning`.
 
 ---
@@ -176,6 +176,16 @@ The terminal app used to call Spotify itself and only printed the song every 5 s
 - `services/play_recorder.py` turns the now-playing polls into finished listens (time actually heard, finished or skipped, device, context); `services/history_client.py` sends them through an outbox that survives outages and restarts, and asks for statistics with short timeouts.
 - Insights → Your listening: period picker, tiles, top artists and songs, listening by hour and by day, searchable history with delete and clear, and a banner explaining when the service is off.
 - `npm run dev` starts the service as a third, optional process (`--no-history` to run it yourself).
+
+---
+
+## Settings, Slovenian UI and polish ✅ Done
+
+- **Lyrics timing nudge:** − / + above synced lyrics shift them by 0.25 s (up to ±10 s), saved per song in the browser (`lib/lyricsOffset.ts`). Clicking a line seeks with the shift taken into account.
+- **Background history:** `api/state.py`'s `BackgroundPoller` keeps polling Spotify while no tab is open (5 s playing, 20 s idle, exponential backoff, honours `Retry-After`), so plays from other devices are recorded. Only runs when history recording is on; `BACKGROUND_HISTORY=0` or the Settings switch stops it.
+- **Settings page:** `core/user_settings.py` stores server settings in `.data/settings.json` (env vars are the defaults), served by `GET/PUT /api/settings`. The page also holds browser-only choices: interface language, translation language, lyric timing reset.
+- **Slovenian interface:** `lib/strings.sl.ts` mirrors `lib/strings.ts` (type-checked against it, with Slovenian dual/plural forms); `lib/locale.ts` picks the language from the browser or Settings and sets dates and numbers to `sl-SI`.
+- **Frontend tests:** Vitest + Testing Library (`npm test`), also run in CI.
 
 ---
 

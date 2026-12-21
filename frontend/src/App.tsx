@@ -14,6 +14,7 @@ import { PlaylistView } from "./views/PlaylistView";
 import { QueueView } from "./views/QueueView";
 import { RecentView } from "./views/RecentView";
 import { SearchView } from "./views/SearchView";
+import { SettingsView } from "./views/SettingsView";
 
 export default function App() {
   const { data, error, isPending } = useStatus();
@@ -48,6 +49,7 @@ export default function App() {
               <Route path="library/recent" element={<RecentView />} />
               <Route path="library/:playlistId" element={<PlaylistView />} />
               <Route path="insights/*" element={<InsightsView />} />
+              <Route path="settings" element={<SettingsView />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

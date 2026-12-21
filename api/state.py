@@ -6,10 +6,14 @@ Routes receive it through FastAPI's dependency injection
 `app.dependency_overrides`.
 """
 
+import logging
 import threading
 import time
 
 from fastapi import HTTPException
+from spotipy.exceptions import SpotifyException
+
+from core import user_settings
 
 from services import play_recorder
 from services.prefetch_service import prefetcher
@@ -19,6 +23,8 @@ from services.spotify_service import (
     get_current_playback,
 )
 
+
+logger = logging.getLogger("uvicorn.error")
 
 # Several browser tabs polling at once share one Spotify request.
 NOW_PLAYING_CACHE_SECONDS = 1.0
@@ -58,7 +64,12 @@ class SpotifyState:
         )
         return token is not None
 
-    def current_playback(self):
+    def current_playback(self, prefetch: bool = True):
+        """
+        What's playing (cached for a second). prefetch=False is for the
+        background poller: nobody is looking, so no AI quota is spent on
+        preparing facts nobody will read.
+        """
         now = time.monotonic()
 
         with self._lock:
@@ -72,7 +83,8 @@ class SpotifyState:
             self._cached_at = time.monotonic()
 
         # New song: start preparing its lyrics/facts and the next song's
-        prefetcher.on_playback(self.client, playback)
+        if prefetch:
+            prefetcher.on_playback(self.client, playback)
 
         # Listening history: finished listens go to the history service
         play_recorder.observe(playback)
@@ -83,8 +95,87 @@ class SpotifyState:
         with self._lock:
             self._cached_at = 0.0
 
+    def seconds_since_fetch(self) -> float:
+        with self._lock:
+            return time.monotonic() - self._cached_at
+
+
+class BackgroundPoller:
+    """
+    Keeps the listening history complete while no browser tab is open.
+
+    The page polls Spotify every few seconds, and each answer also feeds the
+    play recorder. With no tab open nothing would be recorded, so this
+    thread asks Spotify itself, but only when nobody else has asked
+    recently, and without preparing lyrics or AI facts. Switched off on the
+    Settings page (or BACKGROUND_HISTORY=0).
+    """
+
+    PLAYING_SECONDS = 5    # while music plays: often enough to time listens
+    IDLE_SECONDS = 20      # nothing playing (or not logged in)
+    MAX_BACKOFF_SECONDS = 300
+
+    def __init__(self, state: "SpotifyState", enabled=None, clock=time.monotonic):
+        self._state = state
+        self._enabled = enabled or (lambda: bool(user_settings.get("background_history")))
+        self._clock = clock
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._failures = 0
+
+    def start(self) -> None:
+        if self._thread is None:
+            self._stop.clear()
+            self._thread = threading.Thread(
+                target=self._run, name="background-poller", daemon=True
+            )
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+            self._thread = None
+
+    def _run(self) -> None:
+        delay = self.IDLE_SECONDS
+        while not self._stop.wait(delay):
+            delay = self.poll_once()
+
+    def poll_once(self) -> float:
+        """One check; returns how long to wait before the next one."""
+        if not self._enabled():
+            return self.IDLE_SECONDS
+
+        # The page (or a command) fetched it just now: nothing to add
+        if self._state.seconds_since_fetch() < self.PLAYING_SECONDS:
+            return self.PLAYING_SECONDS
+
+        try:
+            if not self._state.is_authenticated():
+                return self.IDLE_SECONDS
+            playback = self._state.current_playback(prefetch=False)
+        except SpotifyException as error:
+            self._failures += 1
+            retry_after = (getattr(error, "headers", None) or {}).get("Retry-After")
+            if error.http_status == 429 and str(retry_after or "").isdigit():
+                return min(float(retry_after), self.MAX_BACKOFF_SECONDS)
+            return self._backoff()
+        except Exception as error:  # network, missing .env, ...
+            self._failures += 1
+            logger.debug("Background poll failed: %s", error)
+            return self._backoff()
+
+        self._failures = 0
+        playing = playback is not None and playback.is_playing
+        return self.PLAYING_SECONDS if playing else self.IDLE_SECONDS
+
+    def _backoff(self) -> float:
+        return min(self.IDLE_SECONDS * 2 ** min(self._failures, 4), self.MAX_BACKOFF_SECONDS)
+
 
 _spotify_state = SpotifyState()
+background_poller = BackgroundPoller(_spotify_state)
 
 
 def get_spotify_state() -> SpotifyState:

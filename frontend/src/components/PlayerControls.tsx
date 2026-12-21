@@ -40,7 +40,7 @@ export function PlayerControls({
     <div
       className={compact ? "flex items-center gap-1" : "-ml-2.5 flex items-center gap-2 max-lg:-ml-2"}
       role="group"
-      aria-label="Playback controls"
+      aria-label={strings.a11y.playbackControls}
     >
       {showModes && (
         <ModeButton

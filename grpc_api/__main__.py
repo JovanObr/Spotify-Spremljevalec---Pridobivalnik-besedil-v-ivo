@@ -10,6 +10,7 @@ import os
 
 from spotipy.exceptions import SpotifyException
 
+from core import user_settings
 from core.config import BASE_DIR
 from services.spotify_service import create_auth_manager, create_spotify_client
 from services import play_recorder
@@ -39,6 +40,8 @@ def main() -> None:
 
     # Shares .data/cache.sqlite3 with the web server
     persistent_cache.enable_default(BASE_DIR)
+    # Same settings file as the web server (facts language, prefetching)
+    user_settings.enable_default(BASE_DIR)
     # Send finished listens to the history service (named pipe)
     play_recorder.enable()
 

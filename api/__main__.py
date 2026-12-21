@@ -4,6 +4,7 @@ import os
 
 import uvicorn
 
+from core import user_settings
 from core.config import BASE_DIR
 from services import play_recorder
 from utils import persistent_cache
@@ -16,6 +17,8 @@ def main():
 
     # Keep lyrics and AI answers across restarts (.data/cache.sqlite3)
     persistent_cache.enable_default(BASE_DIR)
+    # Settings changed in the app (.data/settings.json)
+    user_settings.enable_default(BASE_DIR)
     # Send finished listens to the history service (named pipe)
     play_recorder.enable()
 

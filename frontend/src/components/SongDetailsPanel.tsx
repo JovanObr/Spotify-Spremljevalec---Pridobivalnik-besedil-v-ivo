@@ -9,14 +9,23 @@ const ARTIST_ROWS = ["Genres", "Years active"];
 /**
  * "Song details" and "About the artist": scraped from Wikipedia by the
  * server, with the artist's country from CountryInfoService (SOAP).
+ *
+ * Many songs have no Wikipedia article. Then only "About the artist" is
+ * shown, and when the artist has none either the panel disappears: the AI
+ * facts above already cover the song, and made-up release dates or credits
+ * would be worse than nothing.
  */
 export function SongDetailsPanel({ track }: { track: Track }) {
   const { data, isPending, isError, refetch } = useDetails(track);
 
+  if (data && !data.song && !data.artist) return null;
+  // Without a song article the artist part becomes the whole panel
+  const artistOnly = Boolean(data && !data.song && data.artist);
+
   return (
     <section aria-labelledby="details-heading" className="border-t border-line pt-5">
       <h2 id="details-heading" className="text-base font-[600] text-ink">
-        {strings.details.heading}
+        {artistOnly ? strings.details.artistHeading : strings.details.heading}
       </h2>
 
       {isPending ? (
@@ -36,7 +45,7 @@ export function SongDetailsPanel({ track }: { track: Track }) {
         </div>
       ) : (
         <>
-          {data.song ? (
+          {data.song && (
             <>
               {data.song.album && (
                 <p className="mt-2 text-sm text-ink-soft">{strings.details.fromAlbum(data.song.album)}</p>
@@ -51,13 +60,11 @@ export function SongDetailsPanel({ track }: { track: Track }) {
                 {strings.details.readMore}
               </a>
             </>
-          ) : (
-            <p className="mt-2 text-sm text-ink-faint">{strings.details.notFound}</p>
           )}
 
           {data.artist && (
-            <div className="mt-5">
-              <h3 className="text-sm font-[600] text-ink">{strings.details.artistHeading}</h3>
+            <div className={artistOnly ? undefined : "mt-5"}>
+              {!artistOnly && <h3 className="text-sm font-[600] text-ink">{strings.details.artistHeading}</h3>}
               {data.artist.summary && (
                 <p className="mt-2 text-[0.95rem] leading-relaxed text-ink-soft">{data.artist.summary}</p>
               )}

@@ -21,6 +21,7 @@ import type {
   PlaylistItemsPage,
   PlaylistSummary,
   RecommendationsResponse,
+  ServerSettings,
   StatusResponse,
   Track,
 } from "./types";
@@ -230,6 +231,11 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ position_ms: Math.max(0, Math.round(positionMs)) }),
     }),
+
+  settings: () => request<ServerSettings>("/api/settings"),
+
+  changeSettings: (changes: Partial<ServerSettings>) =>
+    post<ServerSettings>("/api/settings", changes, "PUT"),
 
   logout: () =>
     request<{ authenticated: boolean }>("/api/logout", { method: "POST" }),

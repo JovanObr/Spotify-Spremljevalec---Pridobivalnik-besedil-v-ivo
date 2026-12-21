@@ -45,13 +45,19 @@ export function LibraryView() {
         </>
       )}
 
-      <button
-        type="button"
-        onClick={disconnect}
-        className="mt-16 cursor-pointer text-sm text-ink-faint underline-offset-4 hover:text-ink hover:underline lg:hidden"
-      >
-        {strings.playback.disconnect}
-      </button>
+      {/* Phones have no side rail: settings and disconnecting live here */}
+      <div className="mt-16 flex gap-6 lg:hidden">
+        <Link to="/settings" className="text-sm text-ink-faint underline-offset-4 hover:text-ink hover:underline">
+          {strings.nav.settings}
+        </Link>
+        <button
+          type="button"
+          onClick={disconnect}
+          className="cursor-pointer text-sm text-ink-faint underline-offset-4 hover:text-ink hover:underline"
+        >
+          {strings.playback.disconnect}
+        </button>
+      </div>
     </div>
   );
 }

@@ -25,7 +25,10 @@ There are two ways to use it:
 - **Play in the browser:** the tab registers itself as a Spotify device called "Sound Companion" (Spotify Web Playback SDK), so no other Spotify app has to be open. When nothing is playing anywhere, whatever you start here plays in the browser. Needs Premium and a desktop browser with DRM support.
 - **Media keys and lock screen:** keyboard media keys, headset buttons and the Windows / macOS / phone media panel show the current song and control it (Media Session API).
 - Seek by dragging the progress bar, or click any lyric line to jump to it.
-- Navigation between Now Playing, Search and Library, with a mini player on every other view.
+- **Lyrics timing nudge:** when synced lyrics run ahead of or behind the music, the − and + buttons above the lyrics shift them in 0.25 s steps (up to 10 s). The shift is remembered per song in this browser; click the value to reset it.
+- Navigation between Now Playing, Search, Library and Settings, with a mini player on every other view.
+- **Settings:** the interface language, the language of AI facts and explanations, the translation language, background history recording, preparing the next song, and resetting lyric timing shifts. Server settings are saved in `.data/settings.json`.
+- **English and Slovenian interface:** chosen from the browser language on first visit, changeable in Settings. Dates, numbers and language names follow the chosen language.
 - **Search** for songs, artists, albums and playlists. A song picked from search, Up next or recommendations plays inside its album, so the rest of the album (and Spotify's autoplay) follows.
 - **Up next:** see your queue, and add any song to it from any list.
 - **Liked Songs:** like or unlike the current song with the heart, and play from your Liked Songs.
@@ -34,11 +37,11 @@ There are two ways to use it:
 - **Devices, shuffle, repeat and volume:** choose which Spotify app or speaker plays, and control playback modes.
 - **Playlists:** your own and followed playlists in a library grid; open one to see its songs and start it from any song. Followed playlists can be played as a whole (Spotify doesn't share their track lists with apps like this).
 - Lyrics from several sources: LRCLIB is searched in up to five ways, from an exact match to a free-text search that tolerates different artist spellings and titles like "Song - Remastered 2011". Synced lyrics are preferred; lyrics.ovh is the backup for plain lyrics. If nothing is found, a link searches Genius.
-- Up to three AI-generated facts per song, using Gemini structured (JSON) output and Google's low-latency Flash-Lite model.
-- **Smart recommendations:** three songs you'll probably like if you like the current one. With a MusicAtlas key they're picked by audio similarity (with the song's style tags), and Gemma writes a one-line reason for each. Without it, or when a song isn't in MusicAtlas, Gemma 4 suggests them and each is checked against Spotify search so made-up songs never appear. Play any of them now or add it to your queue.
+- Up to three AI-generated facts about the song itself (how it was made, what it's about, its release and legacy, not the artist's biography), using Gemini structured (JSON) output and Google's low-latency Flash-Lite model.
+- **Smart recommendations:** three songs you'll probably like if you like the current one. With a MusicAtlas key they're picked by audio similarity (with the song's style tags), and Gemma writes a one-line reason for each. Without it, or when a song isn't in MusicAtlas, Gemma 4 suggests them and each is checked against Spotify search so made-up songs never appear. Gemma is asked without its slow thinking step, and if it hasn't answered within 12 seconds (or fails), the fast facts model answers instead, so suggestions appear early in the song. Play any of them now or add it to your queue.
 - **Lyrics translation:** one click shows an AI translation under every lyric line, in the language you pick (remembered in this browser). Repeated lines are translated once.
-- **What's this song about:** on request, a short AI explanation of the song's meaning based on its lyrics, with a few themes.
-- **Song details (Wikipedia, web scraping):** release date, genre, label, songwriters and producers of the current song, plus a short "About the artist" with their origin, genres and years active, read from the Wikipedia articles' infoboxes.
+- **Explain the lyrics:** on request, a short AI interpretation of the lyrics (what they say, their imagery and metaphors, who is speaking and how the story develops), with a few themes.
+- **Song details (Wikipedia, web scraping):** release date, genre, label, songwriters and producers of the current song, plus a short "About the artist" with their origin, genres and years active, read from the Wikipedia articles' infoboxes. Many songs have no article: then only the artist part is shown, and the panel is hidden when Wikipedia has neither.
 - **Artist's country (SOAP):** the artist's origin from Wikipedia is matched to a country through the CountryInfoService SOAP web service, which supplies its flag, capital, language and currency.
 - **Insights → Music in Slovenia (PC-Axis):** SiStat table 1080711S, performances and attendance in Slovenian stage institutions by type of performance (symphonic and chamber, choral and vocal, jazz and improvised, ethno ...), 2016 to 2024, downloaded as a `.px` file and shown as a chart and a sortable table. Filter by type, measure and year range, toggle series, download as CSV.
 - **Insights → Your listening (named pipe):** your own listening history and statistics: listening time, plays, skip rate, top artists and songs, when you listen (by hour and by day), and a searchable history where single plays can be removed. Kept by a separate process, the listening history service, which the app reaches over a named pipe.
@@ -47,7 +50,7 @@ There are two ways to use it:
 - The page takes its colours from the current album cover.
 - Caching: lyrics and AI answers are fetched once per track, even when several requests for the same song arrive at once, and are kept on disk (`.data/cache.sqlite3`) so restarting the app doesn't spend the free AI and MusicAtlas quotas again.
 - Handling of rate limits (Spotify, LRCLIB, Gemini), expired logins, missing playback and podcasts.
-- Automated tests for the services, the web API and the gRPC server, run by GitHub Actions on every push.
+- Automated tests for the services, the web API and the gRPC server, plus frontend tests (Vitest), run by GitHub Actions on every push.
 
 ## External sources and technologies
 
@@ -187,7 +190,7 @@ Web app ──REST──► Python server ══ named pipe ══► history se
                   (sees every song change)        (python -m history)
 ```
 
-- **Where plays come from:** whichever server polls Spotify (the web server while the app is open, or the gRPC server) watches the song changes. When a listen ends (another song starts, the same song starts over, or playback stops for 30 seconds) it becomes a play record: the song (title, artists, album, length, uri), when it started, how long you actually listened (pauses and forward jumps don't count), finished or skipped (finished means at least 80 % heard, or reached the last 15 seconds), the device, and what it played from (album, playlist ...). Listens under 5 seconds are ignored. If both servers report the same listen, the service merges them.
+- **Where plays come from:** whichever server polls Spotify (the web server, or the gRPC server) watches the song changes. The web server keeps checking Spotify in the background even when no tab is open (every 5 seconds while music plays, every 20 seconds otherwise, slowing down on errors and rate limits), so songs played from your phone or another app are recorded too. Turn this off in Settings or with `BACKGROUND_HISTORY=0`. When a listen ends (another song starts, the same song starts over, or playback stops for 30 seconds) it becomes a play record: the song (title, artists, album, length, uri), when it started, how long you actually listened (pauses and forward jumps don't count), finished or skipped (finished means at least 80 % heard, or reached the last 15 seconds), the device, and what it played from (album, playlist ...). Listens under 5 seconds are ignored. If both servers report the same listen, the service merges them.
 - **Protocol** (`history/protocol.py`): one JSON object per pipe message, at most 1 MiB. Requests carry an id, a type and data; each answer carries the same id and either `ok` with data or an error code. Types: `ping`, `record_plays`, `get_summary` (period: today, week, month, all), `get_history` (paging and search), `delete_play`, `clear_history`. The service validates everything it receives and answers bad requests with an error instead of failing.
 - **Transport:** Python's `multiprocessing.connection`, which on Windows creates real Win32 named pipes (`CreateNamedPipe`, message mode, a new pipe instance per client, so the web server and the gRPC server can be connected at once). On macOS/Linux the same code uses a Unix domain socket, which is how the tests run on GitHub.
 - **When the service isn't running:** a request fails immediately when the pipe doesn't exist and gives up after 2 seconds without an answer, so no page ever hangs. Your listening then says the service is off, how many plays are waiting, and shows the last statistics received. Plays go into an outbox, saved on disk so they also survive an app restart, and a background thread sends them in order once the service is back, retrying with growing pauses (1, 2, 4 ... up to 10 seconds). The page notices the service coming back within a few seconds and refreshes by itself.
@@ -245,6 +248,7 @@ After editing the `.proto` file, regenerate the Python code with `python -m grpc
 | GET | `/api/history/summary?period=&top_n=` | Your listening statistics (today, week, month, all) |
 | GET | `/api/history/plays?limit=&offset=&search=` | Your listening history, newest first |
 | DELETE | `/api/history/plays/{id}`, `/api/history/plays` | Remove one play, or clear the history |
+| GET / PUT | `/api/settings` | Server settings: `{prefetch_next, background_history, facts_language}`; PUT changes any of them |
 | GET | `/api/sources` | Every outside source with its technology, refresh schedule and status |
 | POST | `/api/sources/{id}/refresh` | Clear a source's saved data so it's fetched again (not for AI/MusicAtlas) |
 | POST | `/api/playlists/{id}/items` | Add songs `{"uris": [...]}` to a playlist you own or collaborate on |
@@ -266,6 +270,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs these tests and the frontend bu
 ```bash
 cd frontend
 npm run typecheck
+npm test          # Vitest: formatting, strings, lyric timing, Popover, LyricsView ...
 ```
 
 ## Project structure
@@ -377,10 +382,12 @@ The goal is a focused replacement for the Spotify app: the features you use ever
 - Some devices (often phones) don't allow volume control through Spotify's API; the volume slider is hidden for them.
 - Spotify applies shuffle, repeat and volume changes with a short delay; the app keeps showing your choice for up to 5 seconds until Spotify confirms it.
 - Clicking an album or artist in search starts playing it; there are no separate album or artist pages.
-- Playback is polled every 3 seconds; between polls the position is estimated locally, so seeking in Spotify shows up after the next poll.
+- Playback is polled every 3 seconds while the app is open (every 5 or 20 seconds in the background for history); between polls the position is estimated locally, so seeking in Spotify shows up after the next poll.
 - AI facts can contain mistakes; the interface says so.
 - Lyrics coverage depends on LRCLIB's community database and lyrics.ovh; very niche songs may still have none. lyrics.ovh only has plain lyrics, so those won't scroll with the song.
 - MusicAtlas's free tier allows 100 requests per day; after that (or for songs it doesn't know) recommendations come from Gemma. Songs are cached for a day.
 - Translations and explanations are AI-written and can be wrong; the interface says so.
+- Background history only sees what Spotify reports when it is asked, so a song shorter than the polling interval can be missed, and nothing is recorded while the server is stopped.
+- The Slovenian interface covers the app's own text; error messages from the server and labels taken from Wikipedia stay in English.
 - Prefetching uses two extra AI requests (facts and recommendations) for each queued song you skip before it plays (set `PREFETCH_NEXT=0` to turn it off).
 - Recommendations depend on Gemini's music knowledge. For very niche songs it may suggest fewer than three songs that exist on Spotify, or none.

@@ -3,6 +3,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
+from core import user_settings
 from models.track import Playback
 from services import prefetch_service
 from services.prefetch_service import Prefetcher, next_in_queue
@@ -70,7 +71,8 @@ class TestPrefetcher(unittest.TestCase):
 
         # Frontend: first artist, title, album, duration_ms
         self.lyrics.assert_any_call("Artist A", "Song", "Album", 200000)
-        self.facts.assert_any_call("Artist A", "Song", "Album")
+        # In the facts language the page asks for (the Settings page's choice)
+        self.facts.assert_any_call("Artist A", "Song", "Album", user_settings.get("facts_language"))
 
     def test_same_song_is_not_prefetched_again(self):
         self.prefetcher.on_playback(self.spotify, make_playback("t1"))

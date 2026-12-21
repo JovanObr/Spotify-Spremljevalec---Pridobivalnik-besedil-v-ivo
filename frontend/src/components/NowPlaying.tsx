@@ -20,7 +20,7 @@ export function NowPlaying({ playback, progressMs, controls, extras, onSeek }: P
 
   return (
     <section
-      aria-label="Now playing"
+      aria-label={strings.a11y.nowPlaying}
       className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-4 lg:flex lg:flex-col lg:items-stretch lg:gap-5"
     >
       <div className="relative aspect-square w-full max-w-[22rem] overflow-hidden rounded-md bg-line shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)]">
@@ -28,7 +28,7 @@ export function NowPlaying({ playback, progressMs, controls, extras, onSeek }: P
           <img
             key={track.artwork_url}
             src={track.artwork_url}
-            alt={`Cover of ${track.album}`}
+            alt={strings.a11y.cover(track.album)}
             className="h-full w-full object-cover"
           />
         ) : null}

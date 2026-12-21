@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { ApiError, api } from "../api/client";
 import type { HistoryPeriod, Track } from "../api/types";
-import { FACTS_LANGUAGE } from "../lib/strings";
 
 const POLL_PLAYING_MS = 3000;
 const POLL_IDLE_MS = 8000;
@@ -83,11 +82,32 @@ export function useLyrics(track: Track | undefined) {
   });
 }
 
-export function useFacts(track: Track | undefined, enabled: boolean) {
+/** Settings kept on the server (Settings page): facts language, prefetching ... */
+export function useServerSettings() {
   return useQuery({
-    queryKey: ["facts", track?.id, track?.title, FACTS_LANGUAGE],
-    queryFn: () => api.facts(track!, FACTS_LANGUAGE),
-    enabled: enabled && Boolean(track),
+    queryKey: ["settings"],
+    queryFn: api.settings,
+    staleTime: Infinity, // only this page changes them
+    retry: (count, error) => !isPermanent(error) && count < 2,
+  });
+}
+
+/**
+ * The language AI facts and explanations are written in, or null until the
+ * settings arrive (asking before then could spend quota on the wrong language).
+ * Falls back to English if the server can't tell.
+ */
+export function useFactsLanguage(): string | null {
+  const { data, isError } = useServerSettings();
+  return data?.facts_language ?? (isError ? "English" : null);
+}
+
+export function useFacts(track: Track | undefined, enabled: boolean) {
+  const language = useFactsLanguage();
+  return useQuery({
+    queryKey: ["facts", track?.id, track?.title, language],
+    queryFn: () => api.facts(track!, language!),
+    enabled: enabled && Boolean(track) && language !== null,
     staleTime: Infinity,
     ...aiRetry, // only temporary failures; the user can still retry by hand
   });
@@ -104,12 +124,13 @@ export function useTranslation(track: Track | undefined, language: string | null
   });
 }
 
-/** "What's this song about", fetched only once the user asks. */
+/** "Explain the lyrics", fetched only once the user asks. */
 export function useMeaning(track: Track | undefined, enabled: boolean) {
+  const language = useFactsLanguage();
   return useQuery({
-    queryKey: ["meaning", track?.id, track?.title, track?.artist, FACTS_LANGUAGE],
-    queryFn: () => api.meaning(track!, FACTS_LANGUAGE),
-    enabled: enabled && Boolean(track),
+    queryKey: ["meaning", track?.id, track?.title, track?.artist, language],
+    queryFn: () => api.meaning(track!, language!),
+    enabled: enabled && Boolean(track) && language !== null,
     staleTime: Infinity,
     ...aiRetry,
   });

@@ -7,7 +7,7 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { usePlayback } from "../../playback/PlaybackProvider";
 import { useDisconnect } from "../../hooks/useDisconnect";
 import { strings } from "../../lib/strings";
-import { AppMark, InsightsIcon, LibraryIcon, LogoutIcon, NowPlayingIcon, SearchIcon } from "../icons";
+import { AppMark, InsightsIcon, LibraryIcon, LogoutIcon, NowPlayingIcon, SearchIcon, SettingsIcon } from "../icons";
 import { MiniPlayer } from "./MiniPlayer";
 
 const NAV_ITEMS = [
@@ -60,10 +60,22 @@ export function AppShell() {
             {label}
           </NavLink>
         ))}
+        <NavLink
+          to="/settings"
+          aria-label={strings.nav.settings}
+          title={strings.nav.settings}
+          className={({ isActive }) =>
+            `mt-auto grid size-11 place-items-center rounded-lg transition-colors ${
+              isActive ? "text-accent" : "text-ink-faint hover:bg-line hover:text-ink"
+            }`
+          }
+        >
+          <SettingsIcon size={20} />
+        </NavLink>
         <button
           type="button"
           onClick={disconnect}
-          className="mt-auto grid size-11 cursor-pointer place-items-center rounded-lg text-ink-faint transition-colors hover:bg-line hover:text-ink"
+          className="grid size-11 cursor-pointer place-items-center rounded-lg text-ink-faint transition-colors hover:bg-line hover:text-ink"
           aria-label={strings.playback.disconnect}
           title={strings.playback.disconnect}
         >

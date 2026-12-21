@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import type { HistoryPeriod, HistoryStatus, HistorySummary, StoredPlay } from "../../api/types";
 import { useHistoryPlays, useHistoryStatus, useHistorySummary } from "../../hooks/queries";
 import { formatDuration, formatTotalDuration } from "../../lib/format";
+import { LOCALE } from "../../lib/locale";
 import { strings } from "../../lib/strings";
 import { usePlayback } from "../../playback/PlaybackProvider";
 import { TrashIcon } from "../icons";
@@ -96,13 +97,13 @@ function Summary({ data }: { data: HistorySummary }) {
 
   const tiles = [
     { label: strings.listening.tiles.time, value: formatTotalDuration(data.listened_ms) },
-    { label: strings.listening.tiles.plays, value: data.plays.toLocaleString("en-GB") },
+    { label: strings.listening.tiles.plays, value: data.plays.toLocaleString(LOCALE) },
     {
       label: strings.listening.tiles.songs,
-      value: data.distinct_tracks.toLocaleString("en-GB"),
+      value: data.distinct_tracks.toLocaleString(LOCALE),
       note: strings.listening.artists(data.distinct_artists),
     },
-    { label: strings.listening.tiles.skipped, value: data.skips.toLocaleString("en-GB"), note: strings.listening.skipRate(data.skip_rate) },
+    { label: strings.listening.tiles.skipped, value: data.skips.toLocaleString(LOCALE), note: strings.listening.skipRate(data.skip_rate) },
   ];
   const maxArtist = Math.max(1, ...data.top_artists.map((a) => a.listened_ms));
 
@@ -176,7 +177,7 @@ function Summary({ data }: { data: HistorySummary }) {
 
 function formatDay(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return new Date(y, m - 1, d).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 }
 
 /** A strip of bars (one colour: it's one measure), with a tooltip per bar. */
@@ -279,7 +280,7 @@ function History({ available }: { available: boolean }) {
       <div className="flex flex-wrap items-center gap-3">
         <h2 id="history-heading" className="mr-auto text-base font-[600] text-ink">
           {strings.listening.history}
-          {history && <span className="ml-2 font-[400] text-ink-faint">{history.total.toLocaleString("en-GB")}</span>}
+          {history && <span className="ml-2 font-[400] text-ink-faint">{history.total.toLocaleString(LOCALE)}</span>}
         </h2>
         <input
           type="search"
@@ -370,10 +371,10 @@ function History({ available }: { available: boolean }) {
 /** "Today 14:05", "Yesterday 22:10", "25 Nov 09:30". */
 function formatWhen(unixSeconds: number) {
   const date = new Date(unixSeconds * 1000);
-  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const time = date.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   if (date.toDateString() === today.toDateString()) return `Today ${time}`;
   if (date.toDateString() === yesterday.toDateString()) return `Yesterday ${time}`;
-  return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}`;
+  return `${date.toLocaleDateString(LOCALE, { day: "numeric", month: "short" })} ${time}`;
 }

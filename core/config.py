@@ -94,8 +94,13 @@ def get_lyrics_providers() -> tuple[str, ...]:
 
 
 def is_prefetch_enabled() -> bool:
-    """Prepare facts and lyrics for the next queued song (PREFETCH_NEXT=0 to disable)."""
-    return os.getenv("PREFETCH_NEXT", "1").lower() not in ("0", "false", "no")
+    """
+    Prepare facts and lyrics for the next queued song. PREFETCH_NEXT=0 turns
+    it off; the Settings page can change it while the app runs.
+    """
+    from core import user_settings
+
+    return bool(user_settings.get("prefetch_next"))
 
 
 def get_musicatlas_api_key() -> str | None:

@@ -11,11 +11,13 @@ API Google documents for them; if a Gemma model refuses the JSON schema,
 the format is described in the prompt instead and parsed leniently.
 """
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from functools import lru_cache
 
 from pydantic import BaseModel, Field, ValidationError
 
 import json
+import logging
 import re
 
 from core.config import (
@@ -34,14 +36,28 @@ MAX_SUGGESTIONS = 5
 DEFAULT_LANGUAGE = "English"
 
 _in_flight = SingleFlight()
+logger = logging.getLogger(__name__)
+
+# Recommendations must show up early in the song. The recommendations model
+# (Gemma by default) can be slow or busy; after this long, or when it fails,
+# the same question goes to the fast facts model instead.
+RECOMMENDATION_DEADLINE_SECONDS = 12
+_slow_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai-slow")
 
 SYSTEM_INSTRUCTION = (
     "You are a knowledgeable, concise music journalist. "
-    "You write short, interesting, accurate facts about songs and artists. "
+    "You write short, interesting, accurate facts about one specific song: "
+    "how and when it was written and recorded, who wrote and produced it, "
+    "what inspired it or what it is about, notable sounds, samples or "
+    "instruments in it, its release, reception and chart run, its music "
+    "video, covers, and uses in film, TV or games. "
+    "Every fact must be about this song itself. Mention the artist or album "
+    "only as context for a fact about the song, never as the subject of a "
+    "fact (no biography, career overviews, awards or other songs). "
     "Only state things you are confident are true. If you know little about "
-    "the specific song, write about the artist or the album instead. "
-    "Give fewer facts rather than guessing. Never invent chart positions, "
-    "dates, quotes or collaborators."
+    "this song, give fewer facts, or just one fact about how the song fits "
+    "its album, rather than writing about the artist or guessing. Never "
+    "invent chart positions, dates, quotes or collaborators."
 )
 
 
@@ -50,7 +66,8 @@ class TrackFacts(BaseModel):
         min_length=1,
         max_length=MAX_FACTS,
         description=(
-            "Interesting facts about the song or its artist. "
+            "Interesting facts about this specific song (not the artist's "
+            "career). "
             "Each fact is one or two sentences, at most 40 words."
         ),
     )
@@ -127,8 +144,9 @@ def _build_prompt(artist: str, title: str, album: str | None, language: str):
         f"Song: \"{title}\"\n"
         f"Artist: {artist}\n"
         f"{album_line}\n"
-        f"Write up to {MAX_FACTS} interesting facts about this song and its "
-        f"artist. Write them in {language}."
+        f"Write up to {MAX_FACTS} interesting facts about this song: its "
+        f"making, meaning, sound, release or legacy. Not facts about the "
+        f"artist in general. Write them in {language}."
     )
 
 
@@ -184,18 +202,29 @@ def _ask_gemma(model: str, system_instruction: str, prompt: str, schema: type[Ba
     from google.genai import errors
 
     client = _get_client()
+    config = {
+        "system_instruction": system_instruction,
+        "response_mime_type": "application/json",
+        "response_json_schema": schema.model_json_schema(),
+        # Gemma 4 thinks before answering unless told not to, which can take
+        # tens of seconds; these short answers don't need it
+        "thinking_config": {"thinking_level": "minimal"},
+    }
 
     try:
         try:
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config={
-                    "system_instruction": system_instruction,
-                    "response_mime_type": "application/json",
-                    "response_json_schema": schema.model_json_schema(),
-                },
-            )
+            try:
+                response = client.models.generate_content(
+                    model=model, contents=prompt, config=config
+                )
+            except errors.APIError as error:
+                if not _is_thinking_error(error):
+                    raise
+                # A model without that setting: ask again without it
+                config.pop("thinking_config")
+                response = client.models.generate_content(
+                    model=model, contents=prompt, config=config
+                )
         except errors.APIError as error:
             if error.code != 400:
                 raise
@@ -283,6 +312,37 @@ def _ask_gemini(model: str, system_instruction: str, prompt: str, schema: type[B
     return parse_json_answer(text, schema)
 
 
+def _ask_in_time(system_instruction: str, prompt: str, schema: type[BaseModel]):
+    """
+    Ask the recommendations model, but don't wait for it for long: after
+    RECOMMENDATION_DEADLINE_SECONDS, or if it fails, ask the fast facts
+    model instead (if it's a different model). A late answer from the slow
+    model is simply dropped.
+    """
+    slow = get_gemini_recommendations_model()
+    fast = get_gemini_facts_model()
+    if slow == fast:
+        return _ask(slow, system_instruction, prompt, schema)
+
+    future = _slow_pool.submit(_ask, slow, system_instruction, prompt, schema)
+    slow_error: AIServiceError | None = None
+    try:
+        return future.result(timeout=RECOMMENDATION_DEADLINE_SECONDS)
+    except FutureTimeout:
+        reason = f"no answer after {RECOMMENDATION_DEADLINE_SECONDS} s"
+    except AIServiceError as error:
+        slow_error = error
+        reason = str(error)
+    logger.info("%s: %s; asking %s instead", slow, reason, fast)
+    try:
+        return _ask(fast, system_instruction, prompt, schema)
+    except AIServiceError:
+        # Both failed: report the first problem (e.g. its 429 status)
+        if slow_error is not None:
+            raise slow_error
+        raise
+
+
 def _require_configured():
     if not is_configured():
         raise AINotConfiguredError(
@@ -306,7 +366,8 @@ def _generate(
     language: str,
 ) -> tuple[str, ...]:
     return persistent_cache.remember(
-        "ai.facts", (artist, title, album, language), AI_CACHE_TTL,
+        # v2: song-focused prompt (Dec 2026); older artist-heavy answers are ignored
+        "ai.facts.v2", (artist, title, album, language), AI_CACHE_TTL,
         lambda: _generate_fresh(artist, title, album, language),
         encode=list, decode=tuple,
     )
@@ -335,7 +396,7 @@ def generate_track_facts(
     language: str = DEFAULT_LANGUAGE,
 ) -> list[str]:
     """
-    Generate up to three interesting facts about a song and its artist.
+    Generate up to three interesting facts about a song.
 
     Results are cached per track, so re-opening the same song does not
     spend another API request.
@@ -395,10 +456,7 @@ def _suggest(artist: str, title: str, album: str | None) -> tuple[SongSuggestion
 
 
 def _suggest_fresh(artist: str, title: str, album: str | None) -> tuple[SongSuggestion, ...]:
-    model = get_gemini_recommendations_model()
-
-    songs = _ask(
-        model,
+    songs = _ask_in_time(
         RECOMMENDATION_INSTRUCTION,
         _recommendation_prompt(artist, title, album),
         SongSuggestions,
@@ -478,8 +536,7 @@ def _explain_fresh(
         "on why it suits someone who likes the original: sound, mood, era or "
         "scene. If you don't know a song, describe it only in general terms."
     )
-    reasons = _ask(
-        get_gemini_recommendations_model(),
+    reasons = _ask_in_time(
         RECOMMENDATION_INSTRUCTION,
         prompt,
         Reasons,
@@ -597,19 +654,25 @@ def translate_lyrics(
 
 
 # ---------------------------------------------------------------------------
-# What's this song about
+# Explain the lyrics
 # ---------------------------------------------------------------------------
 
 MEANING_INSTRUCTION = (
-    "You are a thoughtful music writer explaining what songs are about. "
-    "Base your explanation on the lyrics when they are provided. Paraphrase; "
-    "never quote more than a few words of the lyrics. If the meaning is "
-    "debated or unclear, say so instead of inventing a backstory."
+    "You are a thoughtful music writer who explains song lyrics. "
+    "Interpret the words: what they say and imply, the imagery, metaphors "
+    "and wordplay, who is speaking and to whom, and how the story or "
+    "feeling develops from verse to chorus to the end. Stay with the lyrics; "
+    "leave out how the song was made, its release, charts and trivia about "
+    "the artist. Paraphrase; never quote more than a few words of the "
+    "lyrics. If a line or the whole meaning is ambiguous or debated, say so "
+    "instead of inventing a backstory."
 )
 
 
 class SongMeaning(BaseModel):
-    summary: str = Field(description="What the song is about, 3 to 5 sentences.")
+    summary: str = Field(
+        description="An interpretation of the lyrics, 3 to 5 sentences."
+    )
     themes: list[str] = Field(
         max_length=4, description="Up to four short themes, 1-3 words each."
     )
@@ -620,7 +683,8 @@ def _meaning(
     artist: str, title: str, album: str | None, lyrics: str | None, language: str
 ) -> SongMeaning:
     return persistent_cache.remember(
-        "ai.meaning", (artist, title, album, lyrics, language), AI_CACHE_TTL,
+        # v2: lyrics-focused prompt (Dec 2026)
+        "ai.meaning.v2", (artist, title, album, lyrics, language), AI_CACHE_TTL,
         lambda: _meaning_fresh(artist, title, album, lyrics, language),
         encode=lambda meaning: meaning.model_dump(),
         decode=lambda data: SongMeaning(**data),
@@ -634,11 +698,11 @@ def _meaning_fresh(
     lyrics_part = (
         f"\nLyrics:\n{lyrics}\n"
         if lyrics
-        else "\n(No lyrics available: rely on what you know about the song.)\n"
+        else "\n(No lyrics available: rely on what you know about the song's lyrics.)\n"
     )
     prompt = (
         f'Song: "{title}"\nArtist: {artist}\n{album_line}{lyrics_part}\n'
-        f"Explain what this song is about. Write in {language}."
+        f"Explain these lyrics: what they mean and how they say it. Write in {language}."
     )
 
     meaning = _ask(get_gemini_recommendations_model(), MEANING_INSTRUCTION, prompt, SongMeaning)

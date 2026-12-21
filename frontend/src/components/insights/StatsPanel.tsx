@@ -4,11 +4,12 @@ import { ApiError } from "../../api/client";
 import type { StatsResponse } from "../../api/types";
 import { useStats } from "../../hooks/queries";
 import { formatPxDate, timeAgo } from "../../lib/format";
+import { LOCALE } from "../../lib/locale";
 import { strings } from "../../lib/strings";
 import { LineChart, SERIES_COLORS, type Series } from "./LineChart";
 
 const MAX_SERIES = SERIES_COLORS.length;
-const numberFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+const numberFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 const format = (value: number) => numberFormat.format(value);
 
 /** "Music in Slovenia": the SiStat table, filterable, as a chart and a table. */

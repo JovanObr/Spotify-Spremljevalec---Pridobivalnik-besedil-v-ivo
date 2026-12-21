@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { strings } from "../../lib/strings";
 
 // The reference categorical palette, dark-surface steps, in fixed order
 // (validated for adjacent series; see the dataviz guidance). A series keeps
@@ -86,7 +87,7 @@ export function LineChart({ labels, series, units, format }: Props) {
 
   return (
     <div ref={box} className="relative">
-      <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="block" role="img" aria-label="Line chart">
+      <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="block" role="img" aria-label={strings.a11y.lineChart}>
         {ticks.map((tick) => (
           <g key={tick}>
             <line x1={PAD.left} x2={WIDTH - PAD.right} y1={y(tick)} y2={y(tick)} stroke="var(--color-line)" strokeWidth={1} />

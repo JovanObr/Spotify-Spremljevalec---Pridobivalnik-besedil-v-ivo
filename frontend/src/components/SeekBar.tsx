@@ -1,5 +1,6 @@
 import { useRangeInput } from "../hooks/useRangeInput";
 import { formatDuration } from "../lib/format";
+import { strings } from "../lib/strings";
 
 interface Props {
   progressMs: number;
@@ -30,8 +31,8 @@ export function SeekBar({ progressMs, durationMs, onSeek, showTimes = true, clas
         step={1000}
         value={value}
         disabled={!duration}
-        aria-label="Seek"
-        aria-valuetext={`${formatDuration(value)} of ${formatDuration(duration)}`}
+        aria-label={strings.a11y.seek}
+        aria-valuetext={strings.a11y.seekValue(formatDuration(value), formatDuration(duration))}
         style={{ "--ratio": ratio } as React.CSSProperties}
         {...range.inputProps}
       />

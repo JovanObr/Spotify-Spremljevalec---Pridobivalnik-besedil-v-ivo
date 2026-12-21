@@ -60,14 +60,14 @@ interface Held<T> {
   until: number;
 }
 
-interface HeldSettings {
+export interface HeldSettings {
   shuffle?: Held<boolean>;
   repeat?: Held<RepeatMode>;
   volume?: Held<number>;
 }
 
 /** Apply held values; forget each one once Spotify agrees or time runs out. */
-function withHeldSettings(playback: Playback | null, held: HeldSettings): Playback | null {
+export function withHeldSettings(playback: Playback | null, held: HeldSettings): Playback | null {
   if (!playback) return playback;
   const now = Date.now();
   let result = playback;

@@ -56,6 +56,19 @@ body {
   font-optical-sizing: auto;
 }
 
+/* Desktop: the app fills the window and each column scrolls on its own, so
+   the page itself never needs a scroll bar. Without this, anything added
+   to <body> outside the app (the Spotify player's hidden iframe, a pixel of
+   rounding at some zoom levels) gives the whole page a scroll bar that
+   scrolls to nothing. Phones scroll the page normally. */
+@media (min-width: 64rem) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
 /* In the base layer so utilities (e.g. [scrollbar-width:none],
    focus-visible:outline-none) can override these */
 @layer base {

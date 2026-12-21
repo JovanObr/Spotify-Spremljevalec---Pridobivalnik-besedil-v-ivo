@@ -8,7 +8,7 @@ cached, so the page shows them instantly instead of waiting for Gemini.
 
 Costs: two extra AI requests (facts + recommendations) per queued song
 that gets skipped before it plays.
-Disable with PREFETCH_NEXT=0 in .env.
+Disable with PREFETCH_NEXT=0 in .env or on the Settings page.
 """
 
 import logging
@@ -18,6 +18,7 @@ from concurrent.futures import Executor, ThreadPoolExecutor
 
 import spotipy
 
+from core import user_settings
 from core.config import is_prefetch_enabled
 from models.track import Playback, Track
 from services import ai_service, lyrics_service, recommendation_service
@@ -103,7 +104,10 @@ class Prefetcher:
     @staticmethod
     def _warm_facts(track: Track):
         artist, title, album = _lookup_args(track)
-        ai_service.generate_track_facts(artist, title, album)
+        # The language the page asks for, so the browser finds them cached
+        ai_service.generate_track_facts(
+            artist, title, album, user_settings.get("facts_language")
+        )
 
     @staticmethod
     def _warm_recommendations(spotify: spotipy.Spotify, track: Track):

@@ -307,3 +307,12 @@ export interface HistoryPlaysResponse {
   status: HistoryStatus;
   history: { total: number; items: StoredPlay[] } | null;
 }
+
+// Settings page (api/routes/settings.py)
+
+export interface ServerSettings {
+  prefetch_next: boolean;
+  background_history: boolean;
+  /** English name of the language AI facts and explanations are written in. */
+  facts_language: string;
+}

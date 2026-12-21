@@ -1,5 +1,8 @@
 import { useCallback, useState } from "react";
 
+import { uiLanguage } from "./locale";
+import { readStored as read, writeStored as write } from "./storage";
+
 /** Languages offered for lyrics translation (names go straight into the AI prompt). */
 export const TRANSLATION_LANGUAGES = [
   "Slovenian",
@@ -20,24 +23,26 @@ export const TRANSLATION_LANGUAGES = [
   "Chinese",
 ] as const;
 
-const LANGUAGE_KEY = "sc.translation.language";
+// ISO codes, to show each language's name in the interface language
+const LANGUAGE_CODES: Record<string, string> = {
+  Slovenian: "sl", English: "en", German: "de", Croatian: "hr", Serbian: "sr",
+  Italian: "it", French: "fr", Spanish: "es", Portuguese: "pt", Polish: "pl",
+  Czech: "cs", Dutch: "nl", Swedish: "sv", Japanese: "ja", Korean: "ko", Chinese: "zh",
+};
+
+/** "Slovenian" as the interface says it ("slovenščina" in Slovenian). */
+export function displayLanguage(name: string): string {
+  const code = LANGUAGE_CODES[name];
+  if (!code || uiLanguage === "en") return name;
+  try {
+    return new Intl.DisplayNames([uiLanguage], { type: "language" }).of(code) ?? name;
+  } catch {
+    return name;
+  }
+}
+
+export const LANGUAGE_KEY = "sc.translation.language";
 const ENABLED_KEY = "sc.translation.enabled";
-
-function read(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null; // storage blocked (private mode, previews)
-  }
-}
-
-function write(key: string, value: string) {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Not remembered; the setting still works for this visit
-  }
-}
 
 /** The browser's language if we offer it (and it isn't English), else Slovenian. */
 function defaultLanguage(): string {

@@ -1,3 +1,5 @@
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -185,7 +187,59 @@ class TestAIService(unittest.TestCase):
         kwargs = self.client.models.generate_content.call_args.kwargs
         self.assertEqual(kwargs["model"], "gemma-4-26b-a4b-it")
         self.assertEqual(kwargs["config"]["response_mime_type"], "application/json")
-        self.assertNotIn("thinking_config", kwargs["config"])
+        # Gemma 4 would otherwise think first, which is slow
+        self.assertEqual(kwargs["config"]["thinking_config"], {"thinking_level": "minimal"})
+
+    def test_gemma_without_thinking_setting_is_asked_again(self):
+        self._use_gemma()
+        self.client.models.generate_content.side_effect = [
+            errors.ClientError(400, {"error": {"code": 400, "message": "Thinking level is not supported"}}),
+            SimpleNamespace(text='{"songs": [{"title": "X", "artist": "Y", "reason": "Z"}]}'),
+        ]
+
+        songs = ai_service.suggest_similar_songs("Artist", "Song")
+
+        self.assertEqual(songs[0].title, "X")
+        retry = self.client.models.generate_content.call_args_list[1].kwargs
+        self.assertNotIn("thinking_config", retry["config"])
+        self.assertEqual(retry["config"]["response_mime_type"], "application/json")
+
+    def test_slow_recommendations_model_falls_back_to_fast_model(self):
+        self._use_gemma()
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def slow(**kwargs):
+            release.wait(5)
+            return SimpleNamespace(text='{"songs": [{"title": "Late", "artist": "Y", "reason": "Z"}]}')
+
+        self.client.models.generate_content.side_effect = slow
+        self.client.interactions.create.return_value = SimpleNamespace(
+            output_text='{"songs": [{"title": "Quick", "artist": "Q", "reason": "R"}]}'
+        )
+
+        with patch.object(ai_service, "RECOMMENDATION_DEADLINE_SECONDS", 0.05):
+            started = time.monotonic()
+            songs = ai_service.suggest_similar_songs("Artist", "Song")
+
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertEqual(songs[0].title, "Quick")
+        self.assertEqual(
+            self.client.interactions.create.call_args.kwargs["model"], "gemini-test-model"
+        )
+
+    def test_failed_recommendations_model_falls_back_to_fast_model(self):
+        self._use_gemma()
+        self.client.models.generate_content.side_effect = errors.ServerError(
+            503, {"error": {"code": 503, "message": "overloaded"}}
+        )
+        self.client.interactions.create.return_value = SimpleNamespace(
+            output_text='{"songs": [{"title": "Quick", "artist": "Q", "reason": "R"}]}'
+        )
+
+        songs = ai_service.suggest_similar_songs("Artist", "Song")
+
+        self.assertEqual(songs[0].title, "Quick")
 
     def test_gemma_falls_back_to_prompt_described_json(self):
         self._use_gemma()

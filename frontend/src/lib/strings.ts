@@ -1,7 +1,11 @@
-// All user-facing text in one place, so wording changes (or a Slovenian
-// translation) never require touching components.
+// All user-facing text in one place, so wording changes never require
+// touching components. English is here; Slovenian is in strings.sl.ts, and
+// the Settings page switches between them (lib/locale.ts).
 
-export const strings = {
+import { uiLanguage } from "./locale";
+import { sl } from "./strings.sl";
+
+export const en = {
   appName: "Sound Companion",
 
   connect: {
@@ -29,7 +33,28 @@ export const strings = {
     search: "Search",
     library: "Library",
     insights: "Insights",
+    settings: "Settings",
     main: "Main",
+  },
+
+  // Labels only screen readers announce
+  a11y: {
+    nowPlaying: "Now playing",
+    cover: (album: string) => `Cover of ${album}`,
+    playbackControls: "Playback controls",
+    seek: "Seek",
+    seekValue: (position: string, total: string) => `${position} of ${total}`,
+    lyrics: "Lyrics",
+    themes: "Themes",
+    currentSong: "Current song",
+    lineChart: "Line chart",
+  },
+
+  time: {
+    justNow: "just now",
+    minutesAgo: (count: number) => (count === 1 ? "a minute ago" : `${count} minutes ago`),
+    hoursAgo: (count: number) => (count === 1 ? "an hour ago" : `${count} hours ago`),
+    daysAgo: (count: number) => (count === 1 ? "a day ago" : `${count} days ago`),
   },
 
   library: {
@@ -92,6 +117,17 @@ export const strings = {
     source: (source: string) => `Lyrics from ${source}`,
   },
 
+  lyricsTiming: {
+    label: "Lyrics timing",
+    earlier: "Show lyrics earlier",
+    later: "Show lyrics later",
+    reset: "Back to the original timing",
+    value: (ms: number) =>
+      ms === 0
+        ? "On time"
+        : `${Number((Math.abs(ms) / 1000).toFixed(2))} s ${ms > 0 ? "earlier" : "later"}`,
+  },
+
   translation: {
     show: "Translate",
     hide: "Hide translation",
@@ -104,14 +140,14 @@ export const strings = {
   },
 
   meaning: {
-    heading: "What's this song about",
-    ask: "Explain this song",
+    heading: "Explain the lyrics",
+    ask: "Explain the lyrics",
     loading: "Reading between the lines…",
     error: "The explanation couldn't be written right now.",
     rateLimited: "The AI's free quota is used up for now. Try again later.",
     retry: "Try again",
     fromLyrics: "Based on the lyrics. Written by AI, so treat it as one reading.",
-    withoutLyrics: "No lyrics were found, so this is from what the AI knows about the song.",
+    withoutLyrics: "No lyrics were found, so this is from what the AI knows about the song's words.",
   },
 
   facts: {
@@ -153,7 +189,6 @@ export const strings = {
     loading: "Looking the song up on Wikipedia…",
     error: "Wikipedia couldn't be reached right now.",
     retry: "Try again",
-    notFound: "Wikipedia has no article about this song.",
     fromAlbum: (album: string) => `From the album ${album}`,
     readMore: "Read on Wikipedia",
     artistHeading: "About the artist",
@@ -198,7 +233,7 @@ export const strings = {
     byDay: "Day by day",
     history: "History",
     search: "Search your history",
-    empty: "No plays yet. Play something on Spotify while the app is open; each song is saved when it ends.",
+    empty: "No plays yet. Play something on Spotify while the app's server is running; each song is saved when it ends.",
     emptyPeriod: "Nothing played in this period.",
     noMatch: "No plays match your search.",
     skippedTag: "Skipped",
@@ -324,6 +359,48 @@ export const strings = {
     playAlbum: (name: string) => `Play ${name}`,
   },
 
+  settings: {
+    title: "Settings",
+    saved: "Saved.",
+    failed: "Couldn't save that. Is the server running?",
+    interface: {
+      heading: "Language",
+      label: "Interface language",
+      note: "The page reloads to switch.",
+    },
+    ai: {
+      heading: "AI",
+      factsLanguage: "Song facts and explanations in",
+      factsNote: "Answers already written in another language are kept and reused if you switch back.",
+      translationLanguage: "Translate lyrics into",
+      translationNote: "The language the Translate button starts with.",
+      disabled: "Add a GEMINI_API_KEY to .env to use the AI features.",
+    },
+    lyrics: {
+      heading: "Lyrics timing",
+      adjusted: (count: number) =>
+        count === 0
+          ? "No songs have adjusted timing. Use the earlier and later buttons above the lyrics while a song plays."
+          : `${count} ${count === 1 ? "song has" : "songs have"} adjusted timing.`,
+      reset: "Reset all",
+      cleared: "All songs are back to their original timing.",
+    },
+    server: {
+      heading: "Server",
+      prefetch: "Prepare the next song in advance",
+      prefetchNote: "Fetches lyrics, facts and suggestions for the song after this one, so they appear instantly. Uses a little more of the AI's daily quota.",
+      background: "Keep recording while the app is closed",
+      backgroundNote: "The server checks Spotify every few seconds even with no tab open, so Your listening misses nothing. It never asks the AI.",
+      loading: "Loading…",
+      unavailable: "The server didn't answer, so these can't be changed right now.",
+    },
+    account: {
+      heading: "Spotify",
+      disconnect: "Disconnect Spotify",
+      note: "Logs this app out of your Spotify account. You can connect again any time.",
+    },
+  },
+
   spotifyError: {
     rateLimited: "Spotify is limiting requests. Updates resume shortly.",
     forbidden:
@@ -331,5 +408,6 @@ export const strings = {
   },
 };
 
-/** Language the AI facts are written in. */
-export const FACTS_LANGUAGE = "English";
+export type Strings = typeof en;
+
+export const strings: Strings = uiLanguage === "sl" ? sl : en;

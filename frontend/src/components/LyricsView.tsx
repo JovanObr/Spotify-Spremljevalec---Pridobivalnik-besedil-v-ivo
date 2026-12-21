@@ -5,7 +5,8 @@ import type { Lyrics, Track } from "../api/types";
 import { useLyrics, useTranslation } from "../hooks/queries";
 import { findActiveLine } from "../lib/format";
 import { strings } from "../lib/strings";
-import { TRANSLATION_LANGUAGES, useTranslationSettings } from "../lib/translation";
+import { useLyricsOffset } from "../lib/lyricsOffset";
+import { TRANSLATION_LANGUAGES, displayLanguage, useTranslationSettings } from "../lib/translation";
 
 // Show each line slightly early: polling and rendering add a little delay.
 const LYRICS_LEAD_MS = 300;
@@ -24,6 +25,7 @@ interface Props {
 export function LyricsView({ track, progressMs, onSeek, aiEnabled }: Props) {
   const { data, isPending, isError } = useLyrics(track);
   const settings = useTranslationSettings();
+  const timing = useLyricsOffset(track);
 
   const lyrics = data?.lyrics;
   const translatable = aiEnabled && Boolean(lyrics) && !lyrics?.instrumental;
@@ -57,28 +59,34 @@ export function LyricsView({ track, progressMs, onSeek, aiEnabled }: Props) {
   }
   if (lyrics.instrumental) return <Message>{strings.lyrics.instrumental}</Message>;
 
-  const toolbar = translatable && (
-    <TranslationBar
-      enabled={settings.enabled}
-      language={settings.language}
-      onToggle={() => settings.setEnabled(!settings.enabled)}
-      onLanguage={settings.setLanguage}
-      status={
-        !settings.enabled
-          ? null
-          : translation.isFetching
-            ? { text: strings.translation.loading(settings.language) }
-            : translation.isError
-              ? {
-                  text:
-                    translation.error instanceof ApiError && translation.error.status === 429
-                      ? strings.translation.rateLimited
-                      : strings.translation.error,
-                  retry: () => translation.refetch(),
-                }
-              : null
-      }
-    />
+  const synced = lyrics.lines.length > 0;
+  const translationStatus = !settings.enabled
+    ? null
+    : translation.isFetching
+      ? { text: strings.translation.loading(displayLanguage(settings.language)) }
+      : translation.isError
+        ? {
+            text:
+              translation.error instanceof ApiError && translation.error.status === 429
+                ? strings.translation.rateLimited
+                : strings.translation.error,
+            retry: () => translation.refetch(),
+          }
+        : null;
+
+  const toolbar = (translatable || synced) && (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-2 lg:pt-6">
+      {translatable && (
+        <TranslationBar
+          enabled={settings.enabled}
+          language={settings.language}
+          onToggle={() => settings.setEnabled(!settings.enabled)}
+          onLanguage={settings.setLanguage}
+          status={translationStatus}
+        />
+      )}
+      {synced && <TimingControl {...timing} />}
+    </div>
   );
 
   const footer = (
@@ -86,7 +94,7 @@ export function LyricsView({ track, progressMs, onSeek, aiEnabled }: Props) {
       <Source name={lyrics.source} />
       {settings.enabled && translated && (
         <p className="mt-1 text-xs text-ink-faint">
-          {strings.translation.disclaimer(settings.language)}
+          {strings.translation.disclaimer(displayLanguage(settings.language))}
         </p>
       )}
     </>
@@ -103,9 +111,11 @@ export function LyricsView({ track, progressMs, onSeek, aiEnabled }: Props) {
             key={track.id ?? track.title}
             lines={lyrics.lines}
             translated={settings.enabled ? translated : null}
-            progressMs={progressMs + LYRICS_LEAD_MS}
+            // A positive offset shows each line earlier
+            progressMs={progressMs + LYRICS_LEAD_MS + timing.offset}
             footer={footer}
-            onSeek={onSeek}
+            // Clicking a line jumps to where it's actually sung
+            onSeek={(timeMs) => onSeek(Math.max(0, timeMs - timing.offset))}
           />
         )}
       </div>
@@ -174,7 +184,7 @@ function TranslationBar({
   status: { text: string; retry?: () => void } | null;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-2 lg:pt-6">
+    <>
       <button
         type="button"
         onClick={onToggle}
@@ -202,7 +212,7 @@ function TranslationBar({
           >
             {TRANSLATION_LANGUAGES.map((name) => (
               <option key={name} value={name}>
-                {name}
+                {displayLanguage(name)}
               </option>
             ))}
           </select>
@@ -226,6 +236,57 @@ function TranslationBar({
           )}
         </p>
       )}
+    </>
+  );
+}
+
+/** Nudge this song's lyrics earlier or later when they don't match the recording. */
+function TimingControl({
+  offset,
+  earlier,
+  later,
+  reset,
+}: {
+  offset: number;
+  earlier: () => void;
+  later: () => void;
+  reset: () => void;
+}) {
+  const step =
+    "grid size-9 cursor-pointer place-items-center rounded-full text-ink-soft transition-colors hover:bg-line hover:text-ink";
+
+  return (
+    <div
+      role="group"
+      aria-label={strings.lyricsTiming.label}
+      title={strings.lyricsTiming.label}
+      className="flex h-9 items-center rounded-full ring-1 ring-line"
+    >
+      <button type="button" onClick={later} aria-label={strings.lyricsTiming.later} title={strings.lyricsTiming.later} className={step}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
+          <path d="M6 12h12" />
+        </svg>
+      </button>
+      {offset === 0 ? (
+        <span className="min-w-[5.5rem] text-center text-sm text-ink-faint tabular-nums" aria-live="polite">
+          {strings.lyricsTiming.value(0)}
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={reset}
+          title={strings.lyricsTiming.reset}
+          aria-label={`${strings.lyricsTiming.value(offset)}. ${strings.lyricsTiming.reset}`}
+          className="min-w-[5.5rem] cursor-pointer rounded-full px-1 text-center text-sm text-accent tabular-nums hover:underline"
+        >
+          <span aria-live="polite">{strings.lyricsTiming.value(offset)}</span>
+        </button>
+      )}
+      <button type="button" onClick={earlier} aria-label={strings.lyricsTiming.earlier} title={strings.lyricsTiming.earlier} className={step}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round">
+          <path d="M6 12h12M12 6v12" />
+        </svg>
+      </button>
     </div>
   );
 }
