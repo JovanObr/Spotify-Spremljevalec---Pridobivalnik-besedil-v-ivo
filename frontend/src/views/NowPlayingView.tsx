@@ -81,7 +81,9 @@ export function NowPlayingView({
         )}
       </aside>
 
-      <section className="relative h-[62dvh] min-h-0 lg:h-auto lg:py-6" aria-label="Lyrics">
+      {/* Phones: shorter than the screen, so there's always page left above or
+          below it to swipe on (the lyrics box scrolls on its own) */}
+      <section className="relative h-[52dvh] min-h-0 lg:h-auto lg:py-6" aria-label="Lyrics">
         <LyricsView track={track} progressMs={progressMs} onSeek={seek} aiEnabled={aiEnabled} />
       </section>
 

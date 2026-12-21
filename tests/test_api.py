@@ -43,7 +43,7 @@ class TestApi(unittest.TestCase):
         app.dependency_overrides[get_spotify_state] = lambda: self.state
         self.addCleanup(app.dependency_overrides.clear)
 
-        self.client = TestClient(app)
+        self.client = TestClient(app, headers={"X-Sound-Companion": "1"})
 
     # --- status / auth -----------------------------------------------------
 
@@ -78,24 +78,35 @@ class TestApi(unittest.TestCase):
 
         self.assertEqual(self.client.get("/api/token").status_code, 401)
 
-    def test_login_redirects_to_spotify_with_safe_state(self):
+    def _start_login(self, next_url):
+        """Log in through /login; returns the state value sent to Spotify."""
         self.state.auth_manager.get_authorize_url.return_value = (
             "https://accounts.spotify.com/authorize?x=1"
         )
-
         response = self.client.get(
-            "/login",
-            params={"next": "https://evil.example.com"},
-            follow_redirects=False,
+            "/login", params={"next": next_url}, follow_redirects=False
         )
-
         self.assertEqual(response.status_code, 307)
-        self.state.auth_manager.get_authorize_url.assert_called_with(state="/")
+        return self.state.auth_manager.get_authorize_url.call_args.kwargs["state"]
+
+    def test_login_sends_a_random_state_and_keeps_only_safe_targets(self):
+        state = self._start_login("https://evil.example.com")
+
+        self.assertGreaterEqual(len(state), 20)
+        response = self.client.get(
+            "/callback", params={"code": "abc", "state": state}, follow_redirects=False
+        )
+        self.assertEqual(response.headers["location"], "/")
+
+    def test_each_login_gets_its_own_state(self):
+        self.assertNotEqual(self._start_login("/"), self._start_login("/"))
 
     def test_callback_exchanges_code_and_returns_to_frontend(self):
+        state = self._start_login("http://127.0.0.1:5173")
+
         response = self.client.get(
             "/callback",
-            params={"code": "abc", "state": "http://127.0.0.1:5173"},
+            params={"code": "abc", "state": state},
             follow_redirects=False,
         )
 
@@ -104,16 +115,66 @@ class TestApi(unittest.TestCase):
             response.headers["location"], "http://127.0.0.1:5173"
         )
 
-    def test_callback_with_error_reports_it(self):
+    def test_callback_rejects_a_state_this_server_did_not_send(self):
         response = self.client.get(
             "/callback",
-            params={"error": "access_denied"},
+            params={"code": "abc", "state": "http://127.0.0.1:5173"},
+            follow_redirects=False,
+        )
+
+        self.state.auth_manager.get_access_token.assert_not_called()
+        self.assertEqual(response.headers["location"], "/?auth_error=state")
+
+    def test_callback_state_works_only_once(self):
+        state = self._start_login("/")
+        self.client.get("/callback", params={"code": "abc", "state": state}, follow_redirects=False)
+
+        response = self.client.get(
+            "/callback", params={"code": "abc", "state": state}, follow_redirects=False
+        )
+
+        self.assertEqual(response.headers["location"], "/?auth_error=state")
+        self.state.auth_manager.get_access_token.assert_called_once()
+
+    def test_callback_with_error_reports_it(self):
+        state = self._start_login("/")
+
+        response = self.client.get(
+            "/callback",
+            params={"error": "access_denied", "state": state},
             follow_redirects=False,
         )
 
         self.assertEqual(
             response.headers["location"], "/?auth_error=access_denied"
         )
+
+    # --- requests from other websites ---------------------------------------
+
+    def test_changes_without_the_app_header_are_refused(self):
+        bare = TestClient(app)
+
+        for method, path in [
+            ("post", "/api/player/next"),
+            ("post", "/api/logout"),
+            ("post", "/api/sources/wikipedia/refresh"),
+            ("put", "/api/library/tracks"),
+            ("delete", "/api/history/plays"),
+        ]:
+            with self.subTest(path=path):
+                response = getattr(bare, method)(path)
+                self.assertEqual(response.status_code, 403)
+
+        self.state.client.next_track.assert_not_called()
+
+    def test_reads_work_without_the_app_header(self):
+        self.assertEqual(TestClient(app).get("/api/now-playing").status_code, 200)
+
+    def test_requests_for_other_host_names_are_refused(self):
+        response = self.client.get(
+            "/api/token", headers={"Host": "attacker.example.com"}
+        )
+        self.assertEqual(response.status_code, 400)
 
     # --- now playing -------------------------------------------------------
 

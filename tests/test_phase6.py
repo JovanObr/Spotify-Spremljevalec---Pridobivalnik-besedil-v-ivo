@@ -131,7 +131,7 @@ class TestExplainSong(unittest.TestCase):
 class TestPhase6Api(unittest.TestCase):
 
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = TestClient(app, headers={"X-Sound-Companion": "1"})
 
     @patch("services.ai_service.translate_lyrics", return_value=["Hola", "Adiós"])
     @patch("services.lyrics_service.get_lyrics")

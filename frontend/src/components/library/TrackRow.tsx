@@ -98,7 +98,7 @@ export function TrackRow({ track, number, isCurrent, isPlaying, onPlay, hideAlbu
 /** Three bars marking the current track; they move only while it plays. */
 function NowPlayingBars({ animated }: { animated: boolean }) {
   return (
-    <span className="inline-flex h-3.5 items-end justify-end gap-[2px]" aria-label="Current song">
+    <span className="inline-flex h-3.5 items-end justify-end gap-[2px]" role="img" aria-label="Current song">
       {[0, 1, 2].map((bar) => (
         <span
           key={bar}

@@ -57,7 +57,7 @@ export function NowPlaying({ playback, progressMs, controls, extras, onSeek }: P
         progressMs={progressMs}
         durationMs={track.duration_ms}
         onSeek={onSeek}
-        className="w-full max-w-[22rem] max-lg:hidden"
+        className="col-span-2 w-full lg:max-w-[22rem]"
       />
 
       <div className="col-span-2 flex flex-col gap-3 lg:gap-5">

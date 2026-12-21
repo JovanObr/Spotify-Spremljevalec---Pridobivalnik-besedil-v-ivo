@@ -265,7 +265,7 @@ class TestRoutes(unittest.TestCase):
     def setUp(self):
         persistent_cache.configure(None)
         source_registry.reset()
-        self.client = TestClient(app)
+        self.client = TestClient(app, headers={"X-Sound-Companion": "1"})
 
     def test_details_with_country(self):
         details = wikipedia_service.Details(

@@ -11,6 +11,7 @@ import { TRANSLATION_LANGUAGES, useTranslationSettings } from "../lib/translatio
 const LYRICS_LEAD_MS = 300;
 // After the user scrolls by hand, wait this long before following again.
 const MANUAL_SCROLL_PAUSE_MS = 4000;
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
 interface Props {
   track: Track;
@@ -244,7 +245,7 @@ function SyncedLyrics({
 }) {
   const active = findActiveLine(lines, progressMs);
   const scroller = useRef<HTMLDivElement>(null);
-  const lineRefs = useRef<(HTMLParagraphElement | null)[]>([]);
+  const lineRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const lastManualScroll = useRef(0);
 
   useEffect(() => {
@@ -264,18 +265,25 @@ function SyncedLyrics({
     lastManualScroll.current = Date.now();
   };
 
+  // Scrolling with the keyboard counts as scrolling by hand too
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (SCROLL_KEYS.has(event.key)) markManualScroll();
+  };
+
   return (
     <div
       ref={scroller}
       onWheel={markManualScroll}
       onTouchMove={markManualScroll}
+      onKeyDown={onKeyDown}
       className="lyrics-mask h-full overflow-y-auto pr-4 [scrollbar-width:none]"
     >
       <div className="py-[38vh]">
         {lines.map((line, index) => {
           const state = index === active ? "active" : index < active ? "past" : "future";
           return (
-            <p
+            <button
+              type="button"
               key={`${line.time_ms}-${index}`}
               ref={(el) => {
                 lineRefs.current[index] = el;
@@ -288,9 +296,9 @@ function SyncedLyrics({
               }}
               title={strings.playback.jumpToLine}
               className={[
-                "lyric-line cursor-pointer py-2 text-[clamp(1.6rem,3.4vw,2.9rem)] leading-[1.12] tracking-[-0.015em] text-balance",
+                "lyric-line block w-full cursor-pointer py-2 text-left text-[clamp(1.6rem,3.4vw,2.9rem)] leading-[1.12] tracking-[-0.015em] text-balance",
                 state === "active" && "scale-100 text-accent [font-variation-settings:'wght'_760]",
-                state === "past" && "scale-[0.94] text-ink-faint hover:text-ink-soft [font-variation-settings:'wght'_480]",
+                state === "past" && "scale-[0.94] text-ink-ghost hover:text-ink-soft [font-variation-settings:'wght'_480]",
                 state === "future" && "scale-[0.94] text-ink-soft hover:text-ink [font-variation-settings:'wght'_480]",
               ]
                 .filter(Boolean)
@@ -304,7 +312,7 @@ function SyncedLyrics({
                   className="text-[0.55em] [font-variation-settings:'wght'_430]"
                 />
               )}
-            </p>
+            </button>
           );
         })}
         {footer}

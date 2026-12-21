@@ -348,7 +348,7 @@ class TestRoutes(unittest.TestCase):
         from api.routes import history as history_routes
 
         history_routes._last_summary.clear()
-        self.client = TestClient(app)
+        self.client = TestClient(app, headers={"X-Sound-Companion": "1"})
         self.fake = HistoryClient("unused", start_sender=False)
         patcher = patch.object(history_client, "get_client", return_value=self.fake)
         patcher.start()

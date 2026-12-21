@@ -160,8 +160,16 @@ function ArtistTile({ artist, onPlay }: { artist: ArtistResult; onPlay: () => vo
         className="group block w-full cursor-pointer text-center"
       >
         <span className="block aspect-square overflow-hidden rounded-full bg-line shadow-[0_18px_40px_-18px_rgb(0_0_0/0.7)] transition-transform group-hover:scale-[1.03]">
-          {artist.image_url && (
+          {artist.image_url ? (
             <img src={artist.image_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+          ) : (
+            // No photo: the first letter, like playlists without a cover
+            <span
+              aria-hidden="true"
+              className="grid h-full w-full place-items-center bg-gradient-to-br from-accent/30 to-bg-deep text-[2.5rem] font-[720] text-ink-soft"
+            >
+              {artist.name.trim().charAt(0).toUpperCase() || "♪"}
+            </span>
           )}
         </span>
         <span className="mt-3 block truncate font-[600] text-ink group-hover:text-accent">

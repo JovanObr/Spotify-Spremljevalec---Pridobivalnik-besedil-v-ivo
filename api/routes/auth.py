@@ -1,6 +1,9 @@
 """Spotify login (OAuth 2.0 Authorization Code Flow) and app status."""
 
 import os
+import secrets
+import threading
+import time
 
 from urllib.parse import urlparse
 
@@ -41,6 +44,37 @@ def safe_next_url(next_url: str | None) -> str:
     return "/"
 
 
+# OAuth "state": a random value per login, checked when Spotify sends the
+# user back, so /callback only accepts logins this server started (stops
+# another site from logging the app into a different Spotify account).
+# Each value remembers where to return to afterwards.
+LOGIN_STATE_TTL_SECONDS = 10 * 60
+_pending_logins: dict[str, tuple[str, float]] = {}
+_pending_lock = threading.Lock()
+
+
+def _start_login(next_url: str) -> str:
+    now = time.monotonic()
+    token = secrets.token_urlsafe(24)
+    with _pending_lock:
+        for key, (_, expires) in list(_pending_logins.items()):
+            if expires < now:
+                del _pending_logins[key]
+        _pending_logins[token] = (next_url, now + LOGIN_STATE_TTL_SECONDS)
+    return token
+
+
+def _finish_login(token: str | None) -> str | None:
+    """Where to return to, or None if this login wasn't started here."""
+    if not token:
+        return None
+    with _pending_lock:
+        entry = _pending_logins.pop(token, None)
+    if entry is None or entry[1] < time.monotonic():
+        return None
+    return entry[0]
+
+
 @router.get("/login")
 def login(
     next: str | None = None,
@@ -48,7 +82,8 @@ def login(
 ):
     """Send the user to Spotify's login page."""
 
-    url = state.auth_manager.get_authorize_url(state=safe_next_url(next))
+    token = _start_login(safe_next_url(next))
+    url = state.auth_manager.get_authorize_url(state=token)
     return RedirectResponse(url)
 
 
@@ -61,7 +96,10 @@ def callback(
 ):
     """Spotify redirects here after login (SPOTIPY_REDIRECT_URI)."""
 
-    target = safe_next_url(state)
+    target = _finish_login(state)
+    if target is None:
+        # Unknown or expired state: not a login this server started
+        return RedirectResponse("/?auth_error=state")
     separator = "&" if "?" in target else "?"
 
     if error or not code:

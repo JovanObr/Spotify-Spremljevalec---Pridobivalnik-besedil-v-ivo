@@ -35,11 +35,18 @@ export class ApiError extends Error {
   }
 }
 
+// Sent with every request. The server refuses changes (play, skip, like,
+// log out ...) without it, so other websites can't send them (api/app.py).
+const APP_HEADER = { "X-Sound-Companion": "1" };
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
 
   try {
-    response = await fetch(path, init);
+    response = await fetch(path, {
+      ...init,
+      headers: { ...APP_HEADER, ...init?.headers },
+    });
   } catch {
     throw new ApiError("server_unreachable", 0);
   }

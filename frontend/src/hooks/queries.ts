@@ -7,6 +7,9 @@ import { FACTS_LANGUAGE } from "../lib/strings";
 const POLL_PLAYING_MS = 3000;
 const POLL_IDLE_MS = 8000;
 const POLL_SERVER_DOWN_MS = 4000;
+// After an error a retry can't fix right away (403, 503 ...), keep checking
+// slowly, so the page recovers on its own once the cause goes away.
+const POLL_AFTER_ERROR_MS = 30_000;
 
 function retryAfterMs(error: unknown, fallback: number) {
   return error instanceof ApiError && error.retryAfterSeconds
@@ -59,7 +62,9 @@ export function useNowPlaying(enabled: boolean) {
     refetchInterval: (query) => {
       const { error, data } = query.state;
       if (error) {
-        if (isPermanent(error)) return false;
+        // Logged out: the status check shows the connect screen instead
+        if (error instanceof ApiError && error.status === 401) return false;
+        if (isPermanent(error)) return retryAfterMs(error, POLL_AFTER_ERROR_MS);
         return retryAfterMs(error, POLL_IDLE_MS);
       }
       return data?.playback ? POLL_PLAYING_MS : POLL_IDLE_MS;

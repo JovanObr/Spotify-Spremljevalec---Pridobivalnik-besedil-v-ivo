@@ -26,7 +26,12 @@
   --color-accent: var(--c-accent);
   --color-ink: hsl(40 33% 96%);
   --color-ink-soft: hsl(40 20% 96% / 0.62);
-  --color-ink-faint: hsl(40 20% 96% / 0.3);
+  /* Captions, counts, small links: 0.5 keeps them readable (about 4.5:1 on
+     the darker part of the background, the WCAG minimum for text) */
+  --color-ink-faint: hsl(40 20% 96% / 0.5);
+  /* Deliberately dim, for things that aren't meant to be read now (lyric
+     lines already sung) */
+  --color-ink-ghost: hsl(40 20% 96% / 0.3);
   --color-line: hsl(40 20% 96% / 0.12);
 }
 

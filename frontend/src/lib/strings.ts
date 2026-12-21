@@ -71,7 +71,7 @@ export const strings = {
     next: "Next song",
     previous: "Previous song",
     controlFailed: "Spotify didn't respond. Try again.",
-    jumpToLine: "Click a line to jump to it",
+    jumpToLine: "Jump to this line",
     queued: (title: string) => `Added "${title}" to your queue`,
     addToQueue: (title: string) => `Add ${title} to queue`,
     shuffleOn: "Shuffle is on",

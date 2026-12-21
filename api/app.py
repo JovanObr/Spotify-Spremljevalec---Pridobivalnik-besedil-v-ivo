@@ -8,9 +8,10 @@ Each feature area lives in its own router under api/routes/.
 Run with:  python -m api
 """
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from contextlib import asynccontextmanager
@@ -43,9 +44,35 @@ app = FastAPI(title="Spotify Sound Companion API", version="0.4.0", lifespan=lif
 app.add_middleware(
     CORSMiddleware,
     allow_origins=DEV_ORIGINS,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
+
+# Only answer requests addressed to this machine by name. A website whose
+# domain is pointed at 127.0.0.1 (DNS rebinding) would otherwise count as
+# "same origin" in the browser and could read /api/token.
+# "testserver" is the host FastAPI's TestClient uses.
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+
+
+# Every request that changes something (play, skip, like, log out ...) must
+# carry this header. Browsers only let a page add a custom header to a
+# request for another site after asking that site first (CORS preflight),
+# which this server only allows for its own frontend. Without it, any web
+# page you visit could skip or pause your music, or log you out.
+CSRF_HEADER = "X-Sound-Companion"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+@app.middleware("http")
+async def require_csrf_header(request: Request, call_next):
+    if request.method not in SAFE_METHODS and not request.headers.get(CSRF_HEADER):
+        return JSONResponse(
+            {"detail": "Missing the app's request header."}, status_code=403
+        )
+    return await call_next(request)
 
 for module in (auth, player, library, search, lyrics, ai, details, sources, stats, history):
     app.include_router(module.router)
