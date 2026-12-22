@@ -28,6 +28,7 @@ There are two ways to use it:
 - **Lyrics timing nudge:** when synced lyrics run ahead of or behind the music, the − and + buttons above the lyrics shift them in 0.25 s steps (up to 10 s). The shift is remembered per song in this browser; click the value to reset it.
 - Navigation between Now Playing, Search, Library and Settings, with a mini player on every other view.
 - **Settings:** the interface language, the language of AI facts and explanations, the translation language, background history recording, preparing the next song, and resetting lyric timing shifts. Server settings are saved in `.data/settings.json`.
+- **Appearance:** in Settings, tone the album colors down from vivid to muted or switch them off for neutral greys, pick the page background (soft gradient, solid color, blurred album cover or a slowly moving gradient), and choose the lyrics' font, size and how the current line stands out (grows, color only or glows), with a live preview. Kept in this browser.
 - **English and Slovenian interface:** chosen from the browser language on first visit, changeable in Settings. Dates, numbers and language names follow the chosen language.
 - **Search** for songs, artists, albums and playlists. A song picked from search, Up next or recommendations plays inside its album, so the rest of the album (and Spotify's autoplay) follows.
 - **Up next:** see your queue, and add any song to it from any list.

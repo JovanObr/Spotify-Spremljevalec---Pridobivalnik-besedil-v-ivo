@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { ApiError } from "../api/client";
 import type { Lyrics, Track } from "../api/types";
 import { useLyrics, useTranslation } from "../hooks/queries";
+import { useAppearance } from "../lib/appearance";
 import { findActiveLine } from "../lib/format";
 import { strings } from "../lib/strings";
 import { useLyricsOffset } from "../lib/lyricsOffset";
@@ -142,7 +143,7 @@ function PlainLyrics({
           {lines.map((line, index) =>
             line.trim() ? (
               <div key={index} className="py-1">
-                <p className="text-2xl leading-snug font-[450] text-ink-soft">{line}</p>
+                <p className="plain-lyrics leading-snug font-[450] text-ink-soft">{line}</p>
                 <Translated text={translated[index]} line={line} className="text-lg" />
               </div>
             ) : (
@@ -151,7 +152,7 @@ function PlainLyrics({
           )}
         </div>
       ) : (
-        <p className="text-2xl leading-relaxed font-[450] whitespace-pre-line text-ink-soft">
+        <p className="plain-lyrics leading-relaxed font-[450] whitespace-pre-line text-ink-soft">
           {lyrics.plain_lyrics}
         </p>
       )}
@@ -305,6 +306,7 @@ function SyncedLyrics({
   onSeek: (positionMs: number) => void;
 }) {
   const active = findActiveLine(lines, progressMs);
+  const { highlight } = useAppearance();
   const scroller = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const lastManualScroll = useRef(0);
@@ -357,10 +359,13 @@ function SyncedLyrics({
               }}
               title={strings.playback.jumpToLine}
               className={[
-                "lyric-line block w-full cursor-pointer py-2 text-left text-[clamp(1.6rem,3.4vw,2.9rem)] leading-[1.12] tracking-[-0.015em] text-balance",
-                state === "active" && "scale-100 text-accent [font-variation-settings:'wght'_760]",
-                state === "past" && "scale-[0.94] text-ink-ghost hover:text-ink-soft [font-variation-settings:'wght'_480]",
-                state === "future" && "scale-[0.94] text-ink-soft hover:text-ink [font-variation-settings:'wght'_480]",
+                "lyric-line block w-full cursor-pointer py-2 text-left leading-[1.12] tracking-[-0.015em] text-balance",
+                // The current line: bigger, in the accent color, or glowing (Settings → Appearance)
+                highlight === "scale" && (state === "active" ? "scale-100" : "scale-[0.94]"),
+                state === "active" && highlight === "glow" && "lyric-glow",
+                state === "active" && "font-[760] text-accent [font-variation-settings:'wght'_760]",
+                state === "past" && "font-[480] text-ink-ghost hover:text-ink-soft [font-variation-settings:'wght'_480]",
+                state === "future" && "font-[480] text-ink-soft hover:text-ink [font-variation-settings:'wght'_480]",
               ]
                 .filter(Boolean)
                 .join(" ")}

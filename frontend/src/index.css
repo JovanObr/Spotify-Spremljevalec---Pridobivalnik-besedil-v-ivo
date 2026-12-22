@@ -69,6 +69,61 @@ body {
   }
 }
 
+/* Page backgrounds (Settings → Appearance). "gradient" is the body's own
+   background above; the others replace it or add a layer behind the app. */
+html[data-background="solid"] body {
+  background: color-mix(in oklab, var(--c-bg) 45%, var(--c-bg-deep));
+}
+
+html[data-background="cover"] body::before,
+html[data-background="moving"] body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* The album cover, blurred far enough to be only color and light, and
+   darkened so text stays readable on any artwork */
+html[data-background="cover"] body::before {
+  inset: -10vmax;
+  background: var(--cover-image, none) center / cover no-repeat, var(--c-bg-deep);
+  filter: blur(80px) saturate(calc(var(--cover-saturation, 1) * 1.15)) brightness(0.42);
+  transition: filter 1.2s ease;
+}
+html[data-background="cover"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom right,
+    color-mix(in oklab, var(--c-bg-deep) 35%, transparent),
+    color-mix(in oklab, var(--c-bg-deep) 70%, transparent)
+  );
+}
+
+/* Two soft blobs of the album colors drifting slowly */
+html[data-background="moving"] body::before {
+  inset: -40%;
+  background:
+    radial-gradient(32% 32% at 32% 30%, color-mix(in oklab, var(--c-accent) 20%, transparent), transparent 70%),
+    radial-gradient(38% 38% at 68% 68%, color-mix(in oklab, var(--c-bg) 85%, white 6%), transparent 72%);
+  animation: background-drift 48s ease-in-out infinite alternate;
+}
+@keyframes background-drift {
+  0% {
+    transform: translate(-6%, -4%) rotate(0deg);
+  }
+  50% {
+    transform: translate(5%, 3%) rotate(25deg);
+  }
+  100% {
+    transform: translate(-3%, 6%) rotate(-15deg);
+  }
+}
+
 /* In the base layer so utilities (e.g. [scrollbar-width:none],
    focus-visible:outline-none) can override these */
 @layer base {
@@ -184,12 +239,29 @@ body {
 }
 
 .lyric-line {
+  /* Font and size from Settings → Appearance (lib/appearance.ts) */
+  font-family: var(--lyrics-font, var(--font-sans));
+  font-size: calc(clamp(1.6rem, 3.4vw, 2.9rem) * var(--lyrics-scale, 1));
   transition:
     color 0.45s ease,
     opacity 0.45s ease,
+    text-shadow 0.45s ease,
     font-variation-settings 0.45s ease,
+    scale 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
     transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
   transform-origin: left center;
+}
+
+/* "Glow" highlight for the line being sung */
+.lyric-glow {
+  text-shadow:
+    0 0 0.35em color-mix(in oklab, var(--c-accent) 55%, transparent),
+    0 0 1.1em color-mix(in oklab, var(--c-accent) 30%, transparent);
+}
+
+.plain-lyrics {
+  font-family: var(--lyrics-font, var(--font-sans));
+  font-size: calc(1.5rem * var(--lyrics-scale, 1));
 }
 
 /* The bars next to the current song in a track list */
@@ -208,7 +280,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .now-playing-bar {
+  .now-playing-bar,
+  html[data-background="moving"] body::before {
     animation: none;
   }
 

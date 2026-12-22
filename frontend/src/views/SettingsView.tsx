@@ -5,6 +5,18 @@ import { api } from "../api/client";
 import type { ServerSettings } from "../api/types";
 import { useServerSettings, useStatus } from "../hooks/queries";
 import { useDisconnect } from "../hooks/useDisconnect";
+import {
+  BACKGROUNDS,
+  HIGHLIGHTS,
+  LYRICS_FONTS,
+  LYRICS_FONT_FAMILIES,
+  LYRICS_SIZES,
+  MAX_INTENSITY,
+  MIN_INTENSITY,
+  resetAppearance,
+  setAppearance,
+  useAppearance,
+} from "../lib/appearance";
 import { UI_LANGUAGES, setUiLanguage, uiLanguage, type UiLanguage } from "../lib/locale";
 import { clearOffsets, useAdjustedSongCount } from "../lib/lyricsOffset";
 import { strings } from "../lib/strings";
@@ -60,6 +72,8 @@ export function SettingsView() {
           </select>
         </Field>
       </Group>
+
+      <AppearanceGroup onReset={() => notify(strings.settings.appearance.resetDone)} />
 
       <Group title={strings.settings.ai.heading}>
         {!aiEnabled && <p className="text-sm text-ink-soft">{strings.settings.ai.disabled}</p>}
@@ -150,6 +164,164 @@ export function SettingsView() {
         </button>
       </Group>
     </div>
+  );
+}
+
+/** Colors, background and lyrics look; kept in this browser and applied at once. */
+function AppearanceGroup({ onReset }: { onReset: () => void }) {
+  const look = useAppearance();
+  const t = strings.settings.appearance;
+
+  return (
+    <Group title={t.heading}>
+      <Toggle
+        label={t.albumColors}
+        note={t.albumColorsNote}
+        checked={look.albumColors}
+        disabled={false}
+        onChange={(value) => setAppearance({ albumColors: value })}
+      />
+
+      <Field label={t.intensity} htmlFor="color-intensity">
+        <div className={`flex w-full max-w-xs items-center gap-3 ${look.albumColors ? "" : "opacity-50"}`}>
+          <span className="text-xs text-ink-faint" aria-hidden="true">
+            {t.muted}
+          </span>
+          <input
+            id="color-intensity"
+            type="range"
+            min={MIN_INTENSITY}
+            max={MAX_INTENSITY}
+            step={5}
+            value={look.intensity}
+            disabled={!look.albumColors}
+            aria-valuetext={t.intensityValue(look.intensity)}
+            onChange={(event) => setAppearance({ intensity: Number(event.target.value) })}
+            className="min-w-0 flex-1 cursor-pointer accent-[var(--c-accent)] disabled:cursor-default"
+          />
+          <span className="text-xs text-ink-faint" aria-hidden="true">
+            {t.vivid}
+          </span>
+        </div>
+      </Field>
+
+      <Choice
+        legend={t.background}
+        name="background"
+        options={BACKGROUNDS.map((value) => ({ value, label: t.backgrounds[value] }))}
+        value={look.background}
+        onChange={(background) => setAppearance({ background })}
+        note={look.background === "moving" ? t.movingNote : undefined}
+      />
+
+      <Choice
+        legend={t.lyricsFont}
+        name="lyrics-font"
+        options={LYRICS_FONTS.map((value) => ({
+          value,
+          label: t.fonts[value],
+          style: { fontFamily: LYRICS_FONT_FAMILIES[value] },
+        }))}
+        value={look.lyricsFont}
+        onChange={(lyricsFont) => setAppearance({ lyricsFont })}
+      />
+
+      <Choice
+        legend={t.lyricsSize}
+        name="lyrics-size"
+        options={LYRICS_SIZES.map((value) => ({ value, label: t.sizes[value] }))}
+        value={look.lyricsSize}
+        onChange={(lyricsSize) => setAppearance({ lyricsSize })}
+      />
+
+      <Choice
+        legend={t.highlight}
+        name="lyrics-highlight"
+        options={HIGHLIGHTS.map((value) => ({ value, label: t.highlights[value] }))}
+        value={look.highlight}
+        onChange={(highlight) => setAppearance({ highlight })}
+      />
+
+      <LyricsPreview />
+
+      <button
+        type="button"
+        onClick={() => {
+          resetAppearance();
+          onReset();
+        }}
+        className={TEXT_BUTTON}
+      >
+        {t.reset}
+      </button>
+    </Group>
+  );
+}
+
+/** Three lines styled like the real lyrics, so font, size and highlight can be judged here. */
+function LyricsPreview() {
+  const { highlight } = useAppearance();
+  const [before, current, after] = strings.settings.appearance.previewLines;
+  const base = "lyric-line block leading-[1.12] tracking-[-0.015em]";
+  const scale = (active: boolean) => (highlight === "scale" ? (active ? "scale-100" : "scale-[0.94]") : "");
+
+  return (
+    <figure className="w-full">
+      <figcaption className="text-sm text-ink">{strings.settings.appearance.preview}</figcaption>
+      <div aria-hidden="true" className="mt-2 overflow-hidden rounded-2xl px-5 py-4 ring-1 ring-line">
+        <p className={`${base} ${scale(false)} py-1 font-[480] text-ink-ghost [font-variation-settings:'wght'_480]`}>{before}</p>
+        <p
+          className={`${base} ${scale(true)} ${highlight === "glow" ? "lyric-glow" : ""} py-1 font-[760] text-accent [font-variation-settings:'wght'_760]`}
+        >
+          {current}
+        </p>
+        <p className={`${base} ${scale(false)} py-1 font-[480] text-ink-soft [font-variation-settings:'wght'_480]`}>{after}</p>
+      </div>
+    </figure>
+  );
+}
+
+/** A row of pill-shaped radio buttons (real radios, so arrow keys work). */
+function Choice<T extends string>({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+  note,
+}: {
+  legend: string;
+  name: string;
+  options: { value: T; label: string; style?: React.CSSProperties }[];
+  value: T;
+  onChange: (value: T) => void;
+  note?: string;
+}) {
+  return (
+    <fieldset className="flex w-full flex-col gap-2">
+      <legend className="text-sm text-ink">{legend}</legend>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {options.map((option) => (
+          <label key={option.value} className="relative">
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              className="peer sr-only"
+            />
+            <span
+              style={option.style}
+              className="flex h-10 cursor-pointer items-center rounded-full px-4 text-sm text-ink-soft ring-1 ring-line transition-colors hover:bg-line hover:text-ink peer-checked:bg-accent peer-checked:text-bg-deep peer-checked:ring-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-accent"
+            >
+              {option.label}
+            </span>
+          </label>
+        ))}
+      </div>
+      {note && <p className="max-w-xl text-xs text-ink-faint">{note}</p>}
+    </fieldset>
   );
 }
 
